@@ -19,6 +19,8 @@ const MAX_BODY = 6000;
 const stamp = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; };
 const slug = s => s.replace(/[^A-Za-z0-9_\-]+/g, '_').replace(/_+/g, '_').slice(0, 40).replace(/^_|_$/g, '');
 const readJson = f => JSON.parse(fs.readFileSync(f, 'utf8'));
+// che giá trị dạng form: password=...&token=...
+const maskForm = s => String(s || '').replace(/("[^"]*(?:pass|pwd|token|secret|api[_-]?key)[^"]*"\s*:\s*")[^"]*(")/gi, '$1***$2').replace(/((?:pass(?:word|wd)?|pwd|token|secret|api[_-]?key)[\w-]*\s*[=:]\s*)[^&\s",}]+/gi, '$1***');
 function mask(s) {
   if (s === undefined || s === null) return s;
   s = String(s);
@@ -228,7 +230,11 @@ function runNewman(col, env, folders, onItem) {
     em.on('assertion', (err, a) => { if (!a || !a.item) return;
       const g = allAs.get(a.item.id) || { item: a.item, assertions: [] }; g.assertions.push({ assertion: a.assertion, skipped: !!a.skipped, error: err || undefined }); allAs.set(a.item.id, g); const l = asById.get(a.item.id) || []; l.push({ name: a.assertion, ok: !err && !a.skipped, skipped: !!a.skipped, err: err ? mask(err.message) : undefined }); asById.set(a.item.id, l); });
     const respById = new Map();
-    em.on('request', (err, a) => { if (!a || !a.item) return; let body = ''; try { body = a.response && a.response.stream ? a.response.stream.toString('utf8') : ''; } catch (e) {} respById.set(a.item.id, { code: a.response ? a.response.code : undefined, body, err: err ? err.message : undefined }); });
+    em.on('request', (err, a) => { if (!a || !a.item) return; let body = ''; try { body = a.response && a.response.stream ? a.response.stream.toString('utf8') : ''; } catch (e) {}
+      let method = '', url = '', reqBody = '';
+      try { method = a.request.method || ''; url = String(a.request.url.toString()).split('?')[0]; } catch (e) {}   // bỏ query string (có thể chứa khoá)
+      try { const b = a.request.body; reqBody = b ? (b.mode === 'raw' ? String(b.raw || '') : b.mode ? '(' + b.mode + ')' : '') : ''; } catch (e) {}
+      respById.set(a.item.id, { code: a.response ? a.response.code : undefined, body, err: err ? err.message : undefined, method, url, ms: a.response ? a.response.responseTime : undefined, reqBody }); });
     em.on('item', (err, a) => {
       n++; const id = a.item.id, as = asById.get(id) || []; asById.delete(id);
       const rq = respById.get(id); respById.delete(id);
@@ -238,7 +244,10 @@ function runNewman(col, env, folders, onItem) {
       const actual = rq ? (check ? '' : actualOf(rq.code, rq.body, rq.err)) : (as.some(x => /BỎ QUA/.test(x.name)) ? 'Không chạy (BỎ QUA)' : '');
       let folder = []; try { let p = a.item.parent(); while (p && p.parent && p.parent()) { folder.unshift(p.name); p = p.parent(); } } catch (e) {}
       const fails = as.filter(x => !x.ok && !x.skipped).length;
-      if (onItem) onItem({ n, name: a.item.name, folder: folder.join(' / '), code: code0, mark: fails ? 'fail' : (as.length ? 'pass' : 'wait'), fails, asserts: as, check, expected, actual });
+      // chi tiết request cho giao diện: không có header, thân request / response đã che mật khẩu / token và cắt ngắn
+      const req = rq ? { method: rq.method, url: mask(rq.url), code: rq.code, ms: rq.ms, err: rq.err ? mask(rq.err) : undefined,
+        reqBody: maskForm(mask(rq.reqBody)).slice(0, 4000), resBody: maskForm(mask(rq.body)).slice(0, 8000) } : null;
+      if (onItem) onItem({ n, name: a.item.name, folder: folder.join(' / '), code: code0, mark: fails ? 'fail' : (as.length ? 'pass' : 'wait'), fails, asserts: as, check, expected, actual, req });
     });
   });
   return { promise, abort: () => { aborted = true; if (runRef) runRef.abort(); } };
@@ -445,6 +454,12 @@ function actualOf(httpCode, body, reqErr) {
 const isCheckStep = name => /_(GET|DB)$/.test(String(name || '').split(' ')[0]);
 const missingSecrets = (env, secrets) => SECRET_KEYS.filter(k => !((env.values || []).find(x => x.key === k && x.value)) && !secrets[k]);
 
-// Folder chuẩn bị dữ liệu: mặc định tên bắt đầu bằng SETUP hoặc SP_SETUP; đổi bằng "setupPattern" trong config.json
-const isSetup = (name, cfg) => new RegExp((cfg && cfg.setupPattern) || '^(SETUP|SP_SETUP)').test(name);
-module.exports = { isSetup, envSecrets, detectFields, scanCollection, envSecretWarnings, isSecretKey, applyInputs, expectedOf, actualOf, isCheckStep, HERE, AUTO, OUT, SECRET_FILE, SECRET_KEYS, readJson, loadCfg, listFolders, caseCode, buildReport, toMarkdown, toHtml, runNewman, writeReports, writeRep, mergeReps, countCases, applySecrets, missingSecrets, mask, esc };
+// Folder "chạy mặc định" (chạy trước mọi lượt, để đăng nhập / chuẩn bị dữ liệu) – người dùng TỰ CHỌN trên giao diện,
+// lưu ở config.json: "defaultFolders": { "<file collection>": ["SETUP_01 ...", "SP_SETUP ..."] } (theo thứ tự chạy).
+// Chưa chọn = danh sách rỗng: không chạy folder mặc định nào, Run chạy thẳng với environment + biến đã nhập.
+function defaultFolders(col, cfg) {
+  const top = listFolders(col).filter(f => f.depth === 0).map(f => f.name);
+  const own = cfg && cfg.defaultFolders && cfg.defaultFolders[cfg.collection];
+  return { folders: Array.isArray(own) ? own.filter((n, i) => top.includes(n) && own.indexOf(n) === i) : [], custom: Array.isArray(own) };
+}
+module.exports = { defaultFolders, envSecrets, detectFields, scanCollection, envSecretWarnings, isSecretKey, applyInputs, expectedOf, actualOf, isCheckStep, HERE, AUTO, OUT, SECRET_FILE, SECRET_KEYS, readJson, loadCfg, listFolders, caseCode, buildReport, toMarkdown, toHtml, runNewman, writeReports, writeRep, mergeReps, countCases, applySecrets, missingSecrets, mask, esc };
