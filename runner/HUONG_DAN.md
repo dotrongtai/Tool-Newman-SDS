@@ -5,21 +5,28 @@
 2. Thư mục `runner` nằm trong thư mục gốc của repo, cùng cấp với file collection và environment.
 3. Lần đầu bấm `chay_test.bat`, tool tự cài `newman` (cần mạng, khoảng 1 phút).
 
-## Chạy
-1. **Windows:** bấm đúp `runner\chay_test.bat` · **macOS/Linux:** `./chay_test.sh` → trình duyệt mở **http://localhost:8765**. Giữ cửa sổ dòng lệnh mở trong lúc chạy (đóng = tắt tool).
-2. Làm theo 4 bước trên thanh đầu trang:
-   - **Bước 1 – Collection & environment:** chọn file có sẵn, **📂 Import** hoặc kéo thả file xuất từ Postman (Export → v2.1).
-   - **Bước 2 – Điền biến:** tool tự tìm các biến collection dùng mà không tự sinh ra (tài khoản, mật khẩu, mã công ty, công ty 2, id đơn…). Mỗi dòng có tên biến, giá trị hiện tại (mật khẩu/token bị che), request đầu tiên dùng nó, nhãn **cần nhập** / **tuỳ chọn** / **✔ có**. Bấm **Lưu & chạy mặc định**.
-   - **Bước 3 – Folder chạy mặc định:** trang **Collections** → bật công tắc **Mặc định** ở folder cần chạy trước (đăng nhập, tạo dữ liệu), đổi thứ tự bằng mũi tên, **Lưu**. Bấm **Chạy mặc định** trên thanh trên cùng (chạy lại khi cần). Không chọn folder nào thì bỏ qua bước này, Run chạy thẳng.
-   - Mật khẩu / token chỉ lưu khi tick "Ghi nhớ" (`runner/.secrets.json`), không bao giờ ghi vào file environment.
-3. **Bước 4 – Chọn folder** → **▶ Chạy**. Nút nhanh: **Tất cả**, **Chưa chạy**, **Có FAIL** (chạy lại folder vừa lỗi), **Bỏ chọn**. Folder đã chạy bị làm mờ kèm nhãn "✔ đã chạy" / "FAIL n", vẫn chọn chạy lại được.
-4. Khung kết quả (bên phải):
-   - Ô **FAIL** đứng đầu, nền đỏ khi có lỗi; bấm ô bất kỳ để lọc.
-   - **Folder có FAIL**: các nút đỏ, bấm để chỉ xem lỗi của folder đó.
-   - Danh sách case: FAIL luôn nằm trên, viền đỏ bên trái, có cột **Kết quả mong muốn** / **Kết quả hiện tại** và dòng lý do FAIL. Bấm vào dòng để mở khung so sánh đầy đủ; **Mở chi tiết FAIL** mở tất cả cùng lúc.
-   - Chạy xong có FAIL, tool tự lọc FAIL.
-   - **Báo cáo chi tiết** (request/response từng bước) và **💾 Lưu kết quả** (chỉ khi bấm mới ghi vào thư mục `ketqua`).
-5. Giao diện co giãn theo cửa sổ và zoom trình duyệt; màn hẹp (< 1000px) xếp một cột, danh sách case chuyển sang dạng thẻ.
+## Chạy – các bước cho người mới
+**0. Chuẩn bị** – Node.js 18 trở lên; clone repo; trong Postman bấm "…" → **Export** → v2.1 để xuất **collection** và **environment** của bạn (2 file `.json`).
+
+**1. Mở tool** – Windows: bấm đúp `runner\chay_test.bat` · macOS/Linux: `./chay_test.sh`. Lần đầu tool tự cài thư viện (khoảng 1 phút), rồi mở **http://localhost:8765** (cổng bận thì 8766, 8767…). Giữ cửa sổ dòng lệnh mở trong lúc dùng (đóng = tắt tool).
+
+**2. Import file** (menu trái → **Collections**) – kéo thả cả 2 file `.json` vào ô "Kéo thả file vào đây" hoặc bấm **Import collection**. Kiểm tra collection / environment đang chọn trên thanh trên cùng.
+
+**3. Điền biến** (menu → **Environments & Biến**) – tool tự liệt kê biến cần điền (tài khoản, mật khẩu, mã công ty…); biến bắt buộc có nhãn **cần nhập**. Bật **chỉ biến cần nhập** cho gọn; ô mật khẩu luôn ẩn, bấm hình con mắt để xem. Muốn nhớ mật khẩu cho lần sau thì tick **Ghi nhớ** (`runner/.secrets.json`, không bao giờ ghi vào file environment). Bấm **Lưu**.
+
+**4. (Tuỳ chọn) Folder chạy mặc định** (menu → **Collections**) – cho các folder phải chạy trước mọi lượt (đăng nhập, tạo dữ liệu dùng chung). Bật công tắc **Mặc định** ở các folder đó, xếp thứ tự bằng mũi tên, bấm **Lưu** (lưu riêng cho từng collection). Có danh sách thì bấm **Chạy mặc định** trên thanh trên cùng và đợi xong. Không chọn folder nào thì bỏ qua bước này – Run chạy thẳng với environment + biến đã nhập.
+
+**5. Chạy test** (menu → **Chạy test**) – tick folder muốn chạy (nút nhanh: **Tất cả / Chưa chạy / Có FAIL / Bỏ chọn**), chọn chạy lần lượt hoặc song song, bấm **Run** trên thanh trên cùng. Muốn dừng giữa chừng thì bấm **Dừng**.
+
+**6. Xem kết quả** – ô đếm PASS / FAIL / BỎ QUA / THĂM DÒ và thanh tiến độ (bấm ô để lọc). Tab **Kết quả**: case FAIL nằm đầu; bấm vào case để mở panel bên phải: **Tổng quan** (mong muốn / thực tế), **Request / Response**, **Assertion**. Tab **Log trực tiếp**: từng request đang chạy.
+
+**7. Lưu và xem lại** – bấm **Lưu kết quả** để ghi báo cáo HTML/JSON vào thư mục `ketqua`. **Lịch sử chạy** liệt kê các lượt đã chạy; **Báo cáo** mở lại file đã lưu; **Tổng quan** hiện số liệu lần chạy gần nhất và các bước còn thiếu.
+
+**Mẹo**
+- Đổi collection, environment hoặc danh sách folder mặc định thì bấm **Chạy mặc định** lại.
+- Nút nào đang mờ: rê chuột vào, chú thích cho biết còn thiếu gì.
+- Chạy bằng dòng lệnh: `cd runner` rồi `node run_folder.js --folder "BH_01"`.
+- Giao diện co giãn theo cửa sổ và zoom; có dark mode theo máy; màn hẹp thì menu thu vào nút ☰.
 
 ## Báo cáo
 Mỗi case có bảng **Kết quả mong muốn** (lấy từ dòng "Kỳ vọng:" trong mô tả request, nếu không có thì lấy từ các kiểm tra) và **Kết quả hiện tại** (HTTP, mã lỗi, thông báo BE trả, id đơn, và lỗi ở bước kiểm GET/DB nếu có), kèm lý do FAIL. Bảng trực tiếp trên giao diện cũng có 2 cột này.
@@ -27,7 +34,7 @@ Mỗi case có bảng **Kết quả mong muốn** (lấy từ dòng "Kỳ vọng
 ## Kết quả (thư mục `Automation\ketqua`)
 | File | Dùng để |
 |---|---|
-| `<thời gian>_SETUP.html` | Báo cáo bước chuẩn bị dữ liệu |
+| `<thời gian>_SETUP.html` | Báo cáo lượt chạy các folder mặc định |
 | `<thời gian>_<folder>.html` | Báo cáo chi tiết lượt chạy (lọc, tìm kiếm, request/response) |
 | `<thời gian>_<folder>__<mã folder>.html` | Báo cáo riêng từng folder (khi chạy nhiều folder) |
 | `<thời gian>_<folder>.json` | Chi tiết đầy đủ cho **Claude đọc** |
