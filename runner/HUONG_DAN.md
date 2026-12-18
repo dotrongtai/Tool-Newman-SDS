@@ -9,8 +9,8 @@
 1. **Windows:** bấm đúp `runner\chay_test.bat` · **macOS/Linux:** `./chay_test.sh` → trình duyệt mở **http://localhost:8765**. Giữ cửa sổ dòng lệnh mở trong lúc chạy (đóng = tắt tool).
 2. Làm theo 4 bước trên thanh đầu trang:
    - **Bước 1 – Collection & environment:** chọn file có sẵn, **📂 Import** hoặc kéo thả file xuất từ Postman (Export → v2.1).
-   - **Bước 2 – Điền biến:** tool tự tìm các biến collection dùng mà không tự sinh ra (tài khoản, mật khẩu, mã công ty, công ty 2, id đơn…). Mỗi dòng có tên biến, giá trị hiện tại (mật khẩu/token bị che), request đầu tiên dùng nó, nhãn **cần nhập** / **tuỳ chọn** / **✔ có**. Bấm **Lưu & chạy SETUP**.
-   - **Bước 3 – SETUP:** chạy folder chuẩn bị dữ liệu; bấm **Chạy lại SETUP** khi cần.
+   - **Bước 2 – Điền biến:** tool tự tìm các biến collection dùng mà không tự sinh ra (tài khoản, mật khẩu, mã công ty, công ty 2, id đơn…). Mỗi dòng có tên biến, giá trị hiện tại (mật khẩu/token bị che), request đầu tiên dùng nó, nhãn **cần nhập** / **tuỳ chọn** / **✔ có**. Bấm **Lưu & chạy mặc định**.
+   - **Bước 3 – Folder chạy mặc định:** trang **Collections** → bật công tắc **Mặc định** ở folder cần chạy trước (đăng nhập, tạo dữ liệu), đổi thứ tự bằng mũi tên, **Lưu**. Bấm **Chạy mặc định** trên thanh trên cùng (chạy lại khi cần). Không chọn folder nào thì bỏ qua bước này, Run chạy thẳng.
    - Mật khẩu / token chỉ lưu khi tick "Ghi nhớ" (`runner/.secrets.json`), không bao giờ ghi vào file environment.
 3. **Bước 4 – Chọn folder** → **▶ Chạy**. Nút nhanh: **Tất cả**, **Chưa chạy**, **Có FAIL** (chạy lại folder vừa lỗi), **Bỏ chọn**. Folder đã chạy bị làm mờ kèm nhãn "✔ đã chạy" / "FAIL n", vẫn chọn chạy lại được.
 4. Khung kết quả (bên phải):
@@ -53,6 +53,7 @@ Bấm **💾 Lưu kết quả**, rồi nhắn: **"đọc kết quả mới nhấ
 node run_folder.js --folder "BH_19"
 node run_folder.js --folder "BH_19,BH_23"
 node run_folder.js --all
+node run_folder.js --folder "BH_19" --mac-dinh "SETUP_01,SP_SETUP"   # ghi đè folder chạy mặc định một lần; --no-setup để bỏ hẳn
 ```
 
 ## Đổi file collection / environment

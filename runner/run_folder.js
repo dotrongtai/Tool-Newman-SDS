@@ -4,7 +4,8 @@
  *   node run_folder.js --folder "BH_19"         chạy SETUP rồi folder BH_19
  *   node run_folder.js --folder "BH_19,BH_23"   nhiều folder
  *   node run_folder.js --all                    mọi folder nghiệp vụ
- *   --no-setup        bỏ bước SETUP
+ *   --no-setup        bỏ bước chạy folder mặc định (SETUP)
+ *   --mac-dinh "A,B"  lần này chạy trước các folder A, B thay cho danh sách "chạy mặc định" đã chọn trên giao diện
  *   --no-save         không ghi báo cáo vào thư mục ketqua
  *   --bien            chỉ in danh sách biến cần điền (tự phát hiện từ collection + environment) rồi thoát
  * Biến cần điền: tool tự tìm (giống giao diện), dùng giá trị đã lưu ở runner\.inputs.json / .secrets.json; còn thiếu thì hỏi.
@@ -53,7 +54,12 @@ const progress = it => process.stdout.write(`${String(it.n).padStart(4)} ${MARK[
 
   const all = L.listFolders(col);
   let folders;
-  if (argv.includes('--all')) folders = all.filter(f => f.depth === 0 && !L.isSetup(f.name, cfg)).map(f => f.name);
+  // folder chạy mặc định: --mac-dinh "A,B" ghi đè một lần; không thì lấy danh sách đã chọn trên giao diện (config.json)
+  const pick = p => (all.find(f => f.name === p) || all.find(f => f.depth === 0 && f.name.startsWith(p)) || {}).name;
+  let defaults = L.defaultFolders(col, cfg).folders;
+  const di = argv.indexOf('--mac-dinh');
+  if (di >= 0) { const raw = (argv[di + 1] || '').split(',').map(x => x.trim()).filter(Boolean); defaults = raw.map(pick); if (defaults.some(x => !x)) { console.error('[LỖI] Không tìm thấy folder mặc định: ' + argv[di + 1]); process.exit(1); } }
+  if (argv.includes('--all')) folders = all.filter(f => f.depth === 0 && !defaults.includes(f.name)).map(f => f.name);
   else {
     const i = argv.indexOf('--folder');
     if (i < 0 || !argv[i + 1]) { console.log('Dùng: node run_folder.js --folder "BH_19"  |  --all'); return; }
@@ -62,9 +68,9 @@ const progress = it => process.stdout.write(`${String(it.n).padStart(4)} ${MARK[
   }
   const meta = (label, fl, st) => ({ label, folders: fl, collection: cfg.collection, environment: cfg.environment, start: st.toLocaleString('vi-VN'), end: new Date().toLocaleString('vi-VN') });
   if (!argv.includes('--no-setup')) {
-    const setup = all.filter(f => f.depth === 0 && L.isSetup(f.name, cfg)).map(f => f.name);
+    const setup = defaults;
     if (setup.length) {
-      console.log('=== SETUP: ' + setup.join(' → '));
+      console.log('=== Chạy mặc định: ' + setup.join(' → '));
       const st = new Date(); const sum = await L.runNewman(col, env, setup, progress).promise;
       env = sum.environment.toJSON(); const rep = L.buildReport(sum, meta('SETUP', setup, st));
       console.log(`SETUP: PASS ${rep.run.totals.pass} / FAIL ${rep.run.totals.fail}`);

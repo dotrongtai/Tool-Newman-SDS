@@ -1,6 +1,11 @@
 {
-  "_ghi_chu": "Không bắt buộc: tool tự tạo runner/config.json khi bạn chọn / import file trên giao diện. Muốn sửa tay thì chép file này thành config.json. Tên file là file đặt ở thư mục gốc repo (cạnh thư mục runner).",
+  "_ghi_chu": "Không bắt buộc: tool tự tạo runner/config.json khi bạn chọn / import file trên giao diện. Muốn sửa tay thì chép file này thành config.json. Tên file là file đặt ở thư mục gốc repo (cạnh thư mục runner). \"defaultFolders\": folder chạy trước mọi lượt, theo thứ tự (chọn trên giao diện, trang Collections); không có = không chạy folder nào trước.",
   "collection": "ten_collection_cua_ban.postman_collection.json",
   "environment": "ten_environment_cua_ban.postman_environment.json",
-  "setupPattern": "^(SETUP|SP_SETUP)"
+  "defaultFolders": {
+    "ten_collection_cua_ban.postman_collection.json": [
+      "SETUP_01 - Ten folder dang nhap",
+      "SP_SETUP - Ten folder tao du lieu"
+    ]
+  }
 }

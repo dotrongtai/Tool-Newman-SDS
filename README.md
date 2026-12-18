@@ -6,7 +6,7 @@ Tool dành cho **team test**: chạy collection Postman bằng **Newman** qua gi
 
 - **Import collection / environment của riêng bạn** (bấm Import hoặc kéo thả file xuất từ Postman).
 - **Tự phát hiện biến cần điền**: đọc collection theo thứ tự chạy, liệt kê biến được dùng mà không tự sinh ra (tài khoản, mật khẩu, mã công ty, id dữ liệu…). Mật khẩu / token luôn là ô ẩn.
-- **Chạy SETUP** chuẩn bị dữ liệu, rồi **chọn folder** để chạy (song song tối đa 4 folder), xem **PASS / FAIL trực tiếp**.
+- **Tự chọn folder chạy mặc định** (đăng nhập, chuẩn bị dữ liệu – chạy trước, theo thứ tự bạn đặt), rồi **chọn folder** để chạy (song song tối đa 4 folder), xem **PASS / FAIL trực tiếp**.
 - **Báo cáo** HTML / JSON / Markdown có **kết quả mong muốn / kết quả hiện tại** và lý do FAIL cho từng case, lưu ở `ketqua/`.
 - Chạy được bằng **dòng lệnh** (`run_folder.js`), dùng cho CI trong mạng nội bộ.
 - **Che mật khẩu / token** trong báo cáo; giao diện chỉ mở trên máy bạn (127.0.0.1), mật khẩu chỉ lưu trên máy bạn, có bước quét chặn commit lộ mật khẩu.
@@ -32,8 +32,8 @@ Lần đầu tool tự cài thư viện (`npm ci`, khoảng 1 phút), rồi mở
 
 Giao diện đi theo 4 bước (thanh trên cùng hiện bước nào xong ✓, bước nào còn thiếu):
 1. **Collection & environment** – chọn file có sẵn, bấm **📂 Import** hoặc kéo thả file xuất từ Postman (Export → v2.1). File import được lưu vào thư mục gốc repo, `runner/config.json` tự cập nhật.
-2. **Điền biến** – tool tự đọc collection và liệt kê các biến bạn phải điền (xem mục dưới). Bấm **Lưu & chạy SETUP**.
-3. **SETUP** – chạy folder chuẩn bị dữ liệu (tên bắt đầu `SETUP` / `SP_SETUP`), có thể bấm chạy lại.
+2. **Điền biến** – tool tự đọc collection và liệt kê các biến bạn phải điền (xem mục dưới). Bấm **Lưu & chạy mặc định**.
+3. **Folder chạy mặc định** – ở trang **Collections**, bật công tắc **Mặc định** cho các folder cần chạy trước (vd đăng nhập, tạo dữ liệu dùng chung), đổi thứ tự bằng mũi tên, bấm **Lưu** (lưu riêng cho từng collection). Bấm **Chạy mặc định** trên thanh trên cùng trước khi Run. Không chọn folder nào = Run chạy thẳng với environment + biến đã nhập.
 4. **Chọn folder → ▶ Chạy** – xem PASS/FAIL trực tiếp; case FAIL nằm đầu danh sách, bấm vào dòng để xem mong muốn / hiện tại / lý do. **💾 Lưu kết quả** để ghi báo cáo vào `ketqua/`.
 
 ## Biến cần điền được tìm thế nào
@@ -42,7 +42,7 @@ Khi chọn / import một environment, tool quét collection theo đúng thứ t
 - Biến trong request đăng nhập (tài khoản, mật khẩu, mã công ty, kể cả công ty thứ 2) và biến đứng đầu URL (địa chỉ server) luôn hiện để kiểm tra.
 - Biến có tên chứa pass / password / token / secret / api key là **ô ẩn**, không bao giờ hiện giá trị.
 - **Bắt buộc**: dùng trong url/header/body, hoặc đọc trong script mà không có giá trị dự phòng. **Tuỳ chọn**: script có kiểm tra `if (x)`, `x || mặc định`, `x === 'true'`.
-- Thiếu tài khoản / mật khẩu / địa chỉ server → chưa cho chạy SETUP. Thiếu biến khác → vẫn chạy được, chỉ case dùng biến đó lỗi.
+- Thiếu tài khoản / mật khẩu / địa chỉ server → chưa cho chạy. Thiếu biến khác → vẫn chạy được, chỉ case dùng biến đó lỗi.
 - Bảng hiện: tên biến, giá trị hiện tại (che nếu nhạy cảm), request đầu tiên dùng nó, trạng thái. Các biến đã có giá trị trong file được gom vào mục "Biến khác".
 
 Xem nhanh bằng dòng lệnh: `cd runner && node run_folder.js --bien`
@@ -66,6 +66,8 @@ cd runner
 PM_password=*** PM_dbToken=*** node run_folder.js --folder "BH_19,BH_23"
 node run_folder.js --all            # hỏi các biến còn thiếu nếu chưa đặt PM_...
 node run_folder.js --bien           # chỉ in danh sách biến cần điền
+node run_folder.js --folder BH_19 --no-setup          # bỏ bước chạy folder mặc định
+node run_folder.js --folder BH_19 --mac-dinh "SETUP_01,SP_SETUP"   # lần này chạy trước 2 folder này thay cho danh sách đã lưu
 ```
 Mã thoát `1` khi có case FAIL (dùng được cho CI chạy trong mạng nội bộ).
 
@@ -85,5 +87,5 @@ Mã thoát `1` khi có case FAIL (dùng được cho CI chạy trong mạng nộ
 ```
 
 ## Tuỳ chỉnh
-- `runner/config.json` (tool tự tạo khi chọn / import file, không commit; mẫu `runner/config.example.json`): `collection`, `environment`, `setupPattern` (regex tên folder chuẩn bị dữ liệu, mặc định `^(SETUP|SP_SETUP)`).
+- `runner/config.json` (tool tự tạo khi chọn / import file, không commit; mẫu `runner/config.example.json`): `collection`, `environment`, `defaultFolders` (folder chạy mặc định theo từng collection, theo thứ tự: `{ "<file collection>": ["SETUP_01 ...", "SP_SETUP ..."] }` – chọn trên giao diện, chưa chọn = không chạy folder nào trước).
 - Biến môi trường: `PORT` (cổng giao diện), `EASYPOS_DATA_DIR` (thư mục chứa collection nếu không để cạnh `runner/`), `PM_<tên biến>` (giá trị nhập sẵn).
