@@ -1,0 +1,89 @@
+# EasyPOS API Runner – chạy test Postman có giao diện
+
+> **by DO TRONG TAI dep trai**
+
+Tool dành cho **team test**: chạy collection Postman bằng **Newman** qua giao diện web, không cần mở Postman. Tính năng chính:
+
+- **Import collection / environment của riêng bạn** (bấm Import hoặc kéo thả file xuất từ Postman).
+- **Tự phát hiện biến cần điền**: đọc collection theo thứ tự chạy, liệt kê biến được dùng mà không tự sinh ra (tài khoản, mật khẩu, mã công ty, id dữ liệu…). Mật khẩu / token luôn là ô ẩn.
+- **Chạy SETUP** chuẩn bị dữ liệu, rồi **chọn folder** để chạy (song song tối đa 4 folder), xem **PASS / FAIL trực tiếp**.
+- **Báo cáo** HTML / JSON / Markdown có **kết quả mong muốn / kết quả hiện tại** và lý do FAIL cho từng case, lưu ở `ketqua/`.
+- Chạy được bằng **dòng lệnh** (`run_folder.js`), dùng cho CI trong mạng nội bộ.
+- **Che mật khẩu / token** trong báo cáo; giao diện chỉ mở trên máy bạn (127.0.0.1), mật khẩu chỉ lưu trên máy bạn, có bước quét chặn commit lộ mật khẩu.
+
+> ⚠️ **Repo nên để Private.** Repo không chứa collection / environment, nhưng tài liệu và mặc định trỏ tới server nội bộ của công ty.
+
+## Yêu cầu
+- **Node.js 16 trở lên** (khuyên dùng bản LTS): https://nodejs.org – kiểm tra bằng `node -v`
+- Mạng nội bộ / **VPN công ty** để gọi được `10.100.140.9` (BE 8082 và Query Studio 8261)
+- Tài khoản test EasyPOS + **dbToken** Query Studio của riêng bạn
+
+## Chạy lần đầu
+```bash
+git clone <địa-chỉ-repo>
+cd <tên-repo>/runner
+```
+- **Windows:** bấm đúp `runner\chay_test.bat`
+- **macOS / Linux:** `chmod +x chay_test.sh && ./chay_test.sh`
+
+> Repo **không chứa** collection / environment. Mỗi người tự xuất file của mình từ Postman (Export → Collection v2.1, Environment) rồi **import trên giao diện** ở bước 1. File import được lưu cạnh thư mục `runner/` và đã nằm trong `.gitignore`, không bị đẩy lên repo.
+
+Lần đầu tool tự cài thư viện (`npm ci`, khoảng 1 phút), rồi mở trình duyệt tại **http://localhost:8765**. Nếu cổng 8765 bận, tool tự dùng 8766, 8767…
+
+Giao diện đi theo 4 bước (thanh trên cùng hiện bước nào xong ✓, bước nào còn thiếu):
+1. **Collection & environment** – chọn file có sẵn, bấm **📂 Import** hoặc kéo thả file xuất từ Postman (Export → v2.1). File import được lưu vào thư mục gốc repo, `runner/config.json` tự cập nhật.
+2. **Điền biến** – tool tự đọc collection và liệt kê các biến bạn phải điền (xem mục dưới). Bấm **Lưu & chạy SETUP**.
+3. **SETUP** – chạy folder chuẩn bị dữ liệu (tên bắt đầu `SETUP` / `SP_SETUP`), có thể bấm chạy lại.
+4. **Chọn folder → ▶ Chạy** – xem PASS/FAIL trực tiếp; case FAIL nằm đầu danh sách, bấm vào dòng để xem mong muốn / hiện tại / lý do. **💾 Lưu kết quả** để ghi báo cáo vào `ketqua/`.
+
+## Biến cần điền được tìm thế nào
+Khi chọn / import một environment, tool quét collection theo đúng thứ tự chạy:
+- Biến được dùng (`{{ten}}` trong url, header, body, auth; hoặc `pm.environment.get('ten')`, `env('ten')`… trong script) mà **không** được request đứng trước tự set (`pm.environment.set`, `setj('ten', …)`…) → người dùng phải điền.
+- Biến trong request đăng nhập (tài khoản, mật khẩu, mã công ty, kể cả công ty thứ 2) và biến đứng đầu URL (địa chỉ server) luôn hiện để kiểm tra.
+- Biến có tên chứa pass / password / token / secret / api key là **ô ẩn**, không bao giờ hiện giá trị.
+- **Bắt buộc**: dùng trong url/header/body, hoặc đọc trong script mà không có giá trị dự phòng. **Tuỳ chọn**: script có kiểm tra `if (x)`, `x || mặc định`, `x === 'true'`.
+- Thiếu tài khoản / mật khẩu / địa chỉ server → chưa cho chạy SETUP. Thiếu biến khác → vẫn chạy được, chỉ case dùng biến đó lỗi.
+- Bảng hiện: tên biến, giá trị hiện tại (che nếu nhạy cảm), request đầu tiên dùng nó, trạng thái. Các biến đã có giá trị trong file được gom vào mục "Biến khác".
+
+Xem nhanh bằng dòng lệnh: `cd runner && node run_folder.js --bien`
+
+Hướng dẫn chi tiết: [runner/HUONG_DAN.md](runner/HUONG_DAN.md)
+
+## Mật khẩu & token – không bao giờ commit
+- File environment trong repo luôn để **trống** `password`, `dbToken`, `Authen`. Mỗi người tự nhập trên giao diện.
+- Giá trị bạn nhập lưu ở `runner/.secrets.json` (mật khẩu, chỉ khi tick "Ghi nhớ") và `runner/.inputs.json` (tài khoản, công ty, id dữ liệu…) – cả hai đã nằm trong `.gitignore`. Mẫu: `runner/.inputs.example.json`.
+- Nếu file environment đang chứa mật khẩu / token, bước 2 hiện cảnh báo vàng kèm tên biến: xoá trắng các ô đó trong file trước khi commit.
+- Cài hook chặn commit lộ bí mật (một lần sau khi clone):
+  ```bash
+  cd runner && npm run cai-hook
+  ```
+  Quét thủ công: `npm run check`.
+- Muốn dùng tài khoản riêng mà không sửa file chung: tạo `ten_ban.local.postman_environment.json` (bị git bỏ qua).
+
+## Chạy bằng dòng lệnh (không giao diện)
+```bash
+cd runner
+PM_password=*** PM_dbToken=*** node run_folder.js --folder "BH_19,BH_23"
+node run_folder.js --all            # hỏi các biến còn thiếu nếu chưa đặt PM_...
+node run_folder.js --bien           # chỉ in danh sách biến cần điền
+```
+Mã thoát `1` khi có case FAIL (dùng được cho CI chạy trong mạng nội bộ).
+
+## Cấu trúc
+```
+├── *.postman_collection.json      collection của bạn (tự import, không commit)
+├── *.postman_environment.json     environment của bạn (tự import, không commit)
+├── *.sql                          câu SQL tra cứu riêng (không commit)
+├── ketqua/                        báo cáo (không commit)
+└── runner/                        công cụ chạy test
+    ├── server.js  ui.html         giao diện web
+    ├── lib.js                     chạy Newman, gom kết quả, xuất báo cáo
+    ├── run_folder.js              chạy dòng lệnh
+    ├── .inputs.example.json       mẫu giá trị nhập riêng (bản thật .inputs.json không commit)
+    ├── check_secrets.js           quét mật khẩu / token trước khi commit
+    └── chay_test.bat / .sh        mở giao diện
+```
+
+## Tuỳ chỉnh
+- `runner/config.json` (tool tự tạo khi chọn / import file, không commit; mẫu `runner/config.example.json`): `collection`, `environment`, `setupPattern` (regex tên folder chuẩn bị dữ liệu, mặc định `^(SETUP|SP_SETUP)`).
+- Biến môi trường: `PORT` (cổng giao diện), `EASYPOS_DATA_DIR` (thư mục chứa collection nếu không để cạnh `runner/`), `PM_<tên biến>` (giá trị nhập sẵn).

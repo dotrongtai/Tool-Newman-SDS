@@ -1,0 +1,28 @@
+{
+  "_ghi_chu": "Chép thành runner/.inputs.json hoặc để tool tự tạo khi bấm Lưu trên giao diện. Mỗi khoá là TÊN FILE environment; bên trong là giá trị riêng của bạn, ghi đè lên file environment khi chạy. KHÔNG để mật khẩu/token ở đây: nhập trên giao diện (lưu ở runner/.secrets.json nếu tick Ghi nhớ) hoặc đặt biến hệ thống PM_<tên biến>.",
+  "EPB-28714-dev-8082.postman_environment.json": {
+    "url_epos": "",
+    "userID": "",
+    "companyId": "",
+    "user2": "",
+    "com2": "",
+    "typeTpl": "",
+    "kBillId": "",
+    "kType": "",
+    "kBillId2": "",
+    "kType2": "",
+    "xDeviceId": ""
+  },
+  "easypos_banhang_dev_8082.postman_environment.json": {
+    "url_epos": "",
+    "userID": "",
+    "companyId": "",
+    "xDeviceId": ""
+  },
+  "easypos_voucher_dev_8082.postman_environment.json": {
+    "url_epos": "",
+    "userID": "",
+    "companyId": "",
+    "dbApiUrl": ""
+  }
+}

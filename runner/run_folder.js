@@ -1,0 +1,81 @@
+#!/usr/bin/env node
+/*
+ * Chạy bằng dòng lệnh (không giao diện). Giao diện web: chay_test.bat (Windows) / ./chay_test.sh (macOS, Linux).
+ *   node run_folder.js --folder "BH_19"         chạy SETUP rồi folder BH_19
+ *   node run_folder.js --folder "BH_19,BH_23"   nhiều folder
+ *   node run_folder.js --all                    mọi folder nghiệp vụ
+ *   --no-setup        bỏ bước SETUP
+ *   --no-save         không ghi báo cáo vào thư mục ketqua
+ *   --bien            chỉ in danh sách biến cần điền (tự phát hiện từ collection + environment) rồi thoát
+ * Biến cần điền: tool tự tìm (giống giao diện), dùng giá trị đã lưu ở runner\.inputs.json / .secrets.json; còn thiếu thì hỏi.
+ * Mật khẩu / token: nhập khi được hỏi, hoặc đặt biến môi trường PM_<tên biến> (vd PM_password, PM_dbToken).
+ * Mã thoát: 0 = không có case FAIL, 1 = có FAIL hoặc lỗi (dùng được cho CI).
+ */
+const fs = require('fs');
+const path = require('path');
+const readline = require('readline');
+const L = require('./lib');
+
+const ask = (q, hidden) => new Promise(res => {
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: !!process.stdin.isTTY });
+  if (hidden && process.stdin.isTTY) rl._writeToOutput = function (s) { if (s.includes(q)) rl.output.write(s); else rl.output.write('*'); };
+  rl.question(q, a => { rl.close(); if (hidden) process.stdout.write('\n'); res(a.trim()); });
+});
+const MARK = { pass: '✔', fail: '✖', wait: '…' };
+const progress = it => process.stdout.write(`${String(it.n).padStart(4)} ${MARK[it.mark]} ${it.name.slice(0, 100)}${it.fails ? '  (' + it.fails + ' lỗi)' : ''}\n`);
+
+(async () => {
+  const argv = process.argv.slice(2);
+  const cfg = L.loadCfg();
+  if (!cfg.collection || !cfg.environment) { console.error('[LỖI] Chưa có ' + [!cfg.collection && 'collection', !cfg.environment && 'environment'].filter(Boolean).join(' / ') + '. Hãy import trên giao diện (chay_test.bat → bước 1) hoặc chép file *.postman_collection.json / *.postman_environment.json vào ' + L.AUTO + ' rồi sửa runner/config.json (mẫu: runner/config.example.json).'); process.exit(1); }
+  const col = L.readJson(path.join(L.AUTO, cfg.collection));
+  const envBase = L.readJson(path.join(L.AUTO, cfg.environment));
+  // giá trị đã nhập trên giao diện (cùng máy) được dùng lại
+  const tryJson = f => { try { return fs.existsSync(f) ? L.readJson(f) : {}; } catch (e) { return {}; } };
+  const inputs = Object.assign({}, tryJson(path.join(L.HERE, '.inputs.json'))[cfg.environment] || {});
+  const secrets = Object.assign({}, tryJson(L.SECRET_FILE));
+  const fields = L.detectFields(col, envBase, inputs, secrets);
+  const pad = (s, n) => String(s).padEnd(n);
+  console.log(`Biến cần điền (${cfg.collection} + ${cfg.environment}):`);
+  fields.filter(f => f.group === 'main').forEach(f => console.log('  ' + (f.has ? '✔' : f.required ? '✖' : '○') + ' ' + pad(f.key, 22) + pad(f.has ? (f.secret ? '••••••' : f.value) : (f.required ? 'CẦN NHẬP' : 'tuỳ chọn, trống'), 28).slice(0, 28) + ' ' + f.label + (f.usedIn ? '  · dùng ở: ' + f.usedIn.slice(0, 50) : '')));
+  const other = fields.filter(f => f.group === 'other');
+  if (other.length) console.log('  (+ ' + other.length + ' biến khác đã có giá trị: ' + other.map(f => f.key).join(', ') + ')');
+  if (argv.includes('--bien')) return;
+  for (const f of fields) {
+    if (f.has || !f.required) continue;
+    if (!process.stdin.isTTY) { if (f.block) { console.error('[LỖI] Thiếu ' + f.key + ' – đặt biến môi trường PM_' + f.key); process.exit(1); } continue; }
+    const v = await ask(`Nhập ${f.label} (${f.key})${f.block ? '' : ' – Enter để bỏ qua'}: `, f.secret);
+    if (!v && f.block) { console.error('[LỖI] ' + f.key + ' là bắt buộc.'); process.exit(1); }
+    if (v) (f.secret ? secrets : inputs)[f.key] = v;
+  }
+  let env = L.applyInputs(envBase, inputs, secrets);
+  const save = !argv.includes('--no-save');
+
+  const all = L.listFolders(col);
+  let folders;
+  if (argv.includes('--all')) folders = all.filter(f => f.depth === 0 && !L.isSetup(f.name, cfg)).map(f => f.name);
+  else {
+    const i = argv.indexOf('--folder');
+    if (i < 0 || !argv[i + 1]) { console.log('Dùng: node run_folder.js --folder "BH_19"  |  --all'); return; }
+    folders = argv[i + 1].split(',').map(x => x.trim()).filter(Boolean).map(p => (all.find(f => f.name === p) || all.find(f => f.name.startsWith(p)) || {}).name);
+    if (folders.some(x => !x)) { console.error('[LỖI] Không tìm thấy folder: ' + argv[i + 1]); process.exit(1); }
+  }
+  const meta = (label, fl, st) => ({ label, folders: fl, collection: cfg.collection, environment: cfg.environment, start: st.toLocaleString('vi-VN'), end: new Date().toLocaleString('vi-VN') });
+  if (!argv.includes('--no-setup')) {
+    const setup = all.filter(f => f.depth === 0 && L.isSetup(f.name, cfg)).map(f => f.name);
+    if (setup.length) {
+      console.log('=== SETUP: ' + setup.join(' → '));
+      const st = new Date(); const sum = await L.runNewman(col, env, setup, progress).promise;
+      env = sum.environment.toJSON(); const rep = L.buildReport(sum, meta('SETUP', setup, st));
+      console.log(`SETUP: PASS ${rep.run.totals.pass} / FAIL ${rep.run.totals.fail}`);
+    }
+  }
+  console.log('=== Chạy: ' + folders.join(' → '));
+  const st = new Date(); const sum = await L.runNewman(col, env, folders, progress).promise;
+  const label = folders.length > 3 ? folders.length + '_folder' : folders.map(n => n.split(' ')[0]).join('+');
+  const rep = L.buildReport(sum, meta(label, folders, st)); const t = rep.run.totals;
+  console.log(`\n===== ${t.cases} case | PASS ${t.pass} | FAIL ${t.fail} | BỎ QUA ${t.skip} | THĂM DÒ ${t.probe} =====`);
+  rep.cases.filter(c => c.status === 'fail').forEach(c => console.log(`✖ ${c.code}  mong muốn: ${c.expected}\n         hiện tại: ${c.actual}`));
+  if (save) { const o = L.writeRep(rep, label, folders); console.log('Báo cáo: ' + o.html); }
+  process.exit(t.fail ? 1 : 0);
+})().catch(e => { console.error('[LỖI] ' + e.message); process.exit(1); });

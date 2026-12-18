@@ -1,0 +1,28 @@
+# ---- bí mật & dữ liệu riêng từng máy: KHÔNG commit ----
+runner/.secrets.json
+runner/.inputs.json
+runner/config.json
+*.local.postman_environment.json
+# collection / environment: mỗi người tự import trên giao diện, không đưa lên repo
+*.postman_collection.json
+*.postman_environment.json
+# câu SQL tra cứu riêng của từng người
+*.sql
+.env
+*.env
+.auth
+
+# ---- sinh ra khi chạy ----
+runner/node_modules/
+node_modules/
+runner/backup/
+ketqua/*
+!ketqua/.gitkeep
+*.log
+
+# ---- hệ điều hành / editor ----
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
