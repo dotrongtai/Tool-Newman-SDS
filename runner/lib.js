@@ -63,29 +63,34 @@ function caseCode(name) {
   const code = String(name || '').split(' ')[0];
   return code.replace(/_(GET|DB)$/, '');
 }
+const iterOf = e => (e && e.cursor && typeof e.cursor.iteration === 'number') ? e.cursor.iteration : 0;
+const caseKey = c => c.folder + '|' + c.code + (c.iter ? '|' + c.iter : '');
 function buildReport(summary, meta) {
   const ex = (summary.run.executions || []).slice();
   // request bị bỏ qua bằng pm.execution.skipRequest() không có execution: thêm lại để báo cáo vẫn có case (trạng thái BỎ QUA)
-  for (const x of (summary.skippedItems || [])) if (!ex.some(e => e.item.id === x.item.id)) ex.push({ item: x.item, assertions: x.assertions });
-  // mỗi item có thể chạy nhiều lần (thử lại GET/DB) -> lấy lần cuối
+  for (const x of (summary.skippedItems || [])) if (!ex.some(e => e.item.id === x.item.id)) ex.push({ item: x.item, assertions: x.assertions, cursor: { iteration: x.iteration || 0 } });
+  const multi = ex.some(e => iterOf(e) > 0 || (e.cursor && e.cursor.cycles > 1));   // chạy nhiều vòng lặp (Lặp N lần / file dữ liệu)
+  // mỗi item có thể chạy nhiều lần (thử lại GET/DB) -> lấy lần cuối (trong cùng một vòng lặp)
+  const xKey = e => e.item.id + '#' + iterOf(e);
   const lastByItem = new Map();
-  ex.forEach(e => lastByItem.set(e.item.id, e));
+  ex.forEach(e => lastByItem.set(xKey(e), e));
   const order = [];
-  ex.forEach(e => { if (!order.includes(e.item.id)) order.push(e.item.id); });
+  ex.forEach(e => { const k = xKey(e); if (!order.includes(k)) order.push(k); });
   const cases = new Map();
-  for (const id of order) {
-    const e = lastByItem.get(id);
-    const item = e.item;
+  for (const k of order) {
+    const e = lastByItem.get(k);
+    const item = e.item, iter = multi ? iterOf(e) + 1 : 0;
     let folder = []; try { let p = item.parent(); while (p && p.parent && p.parent()) { folder.unshift(p.name); p = p.parent(); } } catch (err) {}
     const code = caseCode(item.name);
-    const key = folder.join(' / ') + '|' + code;
-    if (!cases.has(key)) cases.set(key, { code, name: item.name, folder: folder.join(' / '), status: 'pass', steps: [] });
+    const c0 = { code, folder: folder.join(' / '), iter };
+    const key = caseKey(c0);
+    if (!cases.has(key)) cases.set(key, Object.assign(c0, { name: item.name, status: 'pass', steps: [] }));
     const c = cases.get(key);
-    const tries = ex.filter(x => x.item.id === id).length;
+    const tries = ex.filter(x => xKey(x) === k).length;
     const asserts = (e.assertions || []).map(a => ({ name: a.assertion, passed: !a.error && !a.skipped, skipped: !!a.skipped, error: a.error ? mask(a.error.message) : undefined }));
     let reqBody; try { reqBody = e.request && e.request.body && e.request.body.raw; } catch (err) {}
     let resBody; try { resBody = e.response && e.response.stream ? e.response.stream.toString('utf8') : undefined; } catch (err) {}
-    const step = {
+    c.steps.push({
       name: item.name,
       method: e.request ? e.request.method : undefined,
       url: e.request ? mask(e.request.url.toString()) : undefined,
@@ -95,10 +100,9 @@ function buildReport(summary, meta) {
       requestError: e.requestError ? mask(e.requestError.message) : undefined,
       description: item.request && item.request.description ? cut(mask(String(item.request.description.content || item.request.description))) : undefined,
       assertions: asserts,
-      requestBody: cut(mask(reqBody)),
-      responseBody: cut(mask(resBody)),
-    };
-    c.steps.push(step);
+      requestBody: cut(maskForm(mask(reqBody))),
+      responseBody: cut(maskForm(mask(resBody))),
+    });
   }
   for (const c of cases.values()) {
     const all = c.steps.flatMap(s => s.assertions);
@@ -108,40 +112,126 @@ function buildReport(summary, meta) {
     else if (all.some(a => /BỎ QUA/.test(a.name))) c.status = 'skip';
     else if (all.some(a => /\[THĂM DÒ\]/.test(a.name))) c.status = 'probe';
     else if (!all.length) c.status = 'no-test';
-    c.failed = failed.map(a => a.name + (a.error ? ' | ' + a.error : ''));
+    c.failed = failed.map(a => a.name + (a.error ? ' | ' + a.error : '')).concat(c.steps.filter(s => s.requestError).map(s => 'Không gửi được request ' + s.name + ': ' + s.requestError));
     const main = c.steps.find(st => !isCheckStep(st.name)) || c.steps[0];
     c.expected = main ? expectedOf(main.description, main.assertions, c.code) : '';
     if (c.status === 'probe') c.expected = c.expected ? c.expected + ' (THĂM DÒ: chỉ ghi nhận)' : 'THĂM DÒ: chỉ ghi nhận hành vi BE';
     const skipA = all.find(a => /BỎ QUA/.test(a.name));
-    c.actual = main && main.httpStatus !== undefined ? actualOf(main.httpStatus, main.responseBody, main.requestError) : (skipA ? 'Không chạy – ' + skipA.name.replace('[' + c.code + ']', '').trim() : '');
+    c.actual = main && main.httpStatus !== undefined ? actualOf(main.httpStatus, main.responseBody, main.requestError) : (skipA ? 'Không chạy – ' + skipA.name.replace('[' + c.code + ']', '').trim() : (main && main.requestError ? 'Không gửi được request: ' + main.requestError : ''));
     const chkFail = c.steps.filter(st => st !== main).flatMap(st => st.assertions.filter(a => !a.passed && !a.skipped));
     if (chkFail.length) c.actual += (c.actual ? ' | ' : '') + 'Kiểm tra sau khi tạo: ' + (chkFail[0].error || chkFail[0].name);
+    c.ms = c.steps.reduce((a, s) => a + (s.timeMs || 0), 0);
   }
   const list = [...cases.values()];
-  const count = s => list.filter(c => c.status === s).length;
-  return {
-    run: Object.assign(meta, {
-      totals: { cases: list.length, pass: count('pass'), fail: count('fail'), skip: count('skip'), probe: count('probe'), noTest: count('no-test'),
-                requests: summary.run.stats.requests.total, assertions: summary.run.stats.assertions.total, assertionsFailed: summary.run.stats.assertions.failed },
-    }),
-    cases: list,
-  };
+  const tm = summary.run.timings || {};
+  return finishRep(Object.assign(meta, { durationMs: tm.completed && tm.started ? tm.completed - tm.started : undefined,
+    stats: { requests: summary.run.stats.requests.total, assertions: summary.run.stats.assertions.total, assertionsFailed: summary.run.stats.assertions.failed } }), list);
 }
+// tính tổng, request chậm nhất – dùng chung cho 1 lượt và cho báo cáo gộp nhiều folder
+const SLOW_MS = Number(process.env.SLOW_MS || 3000);   // request chậm hơn ngưỡng này được đánh dấu trong báo cáo
+function finishRep(run, list) {
+  const count = s => list.filter(c => c.status === s).length;
+  const st = run.stats || {};
+  const steps = list.flatMap(c => c.steps.map(s => ({ code: c.code, iter: c.iter, folder: c.folder, name: s.name, method: s.method, url: s.url, http: s.httpStatus, ms: s.timeMs || 0 })));
+  const timed = steps.filter(s => s.ms > 0);
+  run.totals = { cases: list.length, pass: count('pass'), fail: count('fail'), skip: count('skip'), probe: count('probe'), noTest: count('no-test'),
+    requests: st.requests !== undefined ? st.requests : steps.length, assertions: st.assertions || 0, assertionsFailed: st.assertionsFailed || 0,
+    avgMs: timed.length ? Math.round(timed.reduce((a, s) => a + s.ms, 0) / timed.length) : 0, slow: timed.filter(s => s.ms >= SLOW_MS).length };
+  run.slowMs = SLOW_MS;
+  run.slowest = timed.sort((a, b) => b.ms - a.ms).slice(0, 10);
+  return { run, cases: list };
+}
+// Gộp nhiều báo cáo (chạy từng folder) thành 1
+function mergeReps(reps, meta) {
+  const sum = k => reps.reduce((a, r) => a + ((r.run.stats || {})[k] || 0), 0);
+  const dur = reps.reduce((a, r) => a + (r.run.durationMs || 0), 0);
+  return finishRep(Object.assign(meta, { durationMs: meta.durationMs || dur || undefined, stats: { requests: sum('requests'), assertions: sum('assertions'), assertionsFailed: sum('assertionsFailed') } }), reps.flatMap(r => r.cases));
+}
+
+// ---------------- so sánh với lần lưu trước ----------------
+// Báo cáo HTML nhúng sẵn trạng thái từng case (thẻ <script id="rep-data">), nên không cần file .json để so sánh.
+const DATA_RE = /<script type="application\/json" id="rep-data">([\s\S]*?)<\/script>/;
+function readRepData(file) {
+  try { const m = fs.readFileSync(file, 'utf8').match(DATA_RE); return m ? JSON.parse(m[1]) : null; } catch (e) { return null; }
+}
+const latestData = () => readRepData(path.join(OUT, 'latest.html'));
+// Gắn xu hướng cho từng case: new-fail (lần trước PASS/khác, giờ FAIL), still-fail, fixed (lần trước FAIL, giờ hết), new (lần trước không có)
+function compareRep(rep, prev) {
+  rep.cases.forEach(c => { delete c.trend; delete c.prevStatus; });
+  delete rep.run.compare;
+  if (!prev || !prev.run || prev.run.collection !== rep.run.collection) return rep;
+  const old = new Map((prev.cases || []).map(c => [c.key, c.status]));
+  let newFail = 0, stillFail = 0, fixed = 0;
+  rep.cases.forEach(c => {
+    const p = old.get(caseKey(c)); if (p === undefined) return;
+    c.prevStatus = p;
+    if (c.status === 'fail') { if (p === 'fail') { c.trend = 'still-fail'; stillFail++; } else { c.trend = 'new-fail'; newFail++; } }
+    else if (p === 'fail' && (c.status === 'pass' || c.status === 'probe')) { c.trend = 'fixed'; fixed++; }
+  });
+  const matched = rep.cases.filter(c => c.prevStatus).length;
+  if (matched) rep.run.compare = { label: prev.run.label, at: prev.run.end, newFail, stillFail, fixed, matched };
+  return rep;
+}
+const slimData = rep => ({ run: { label: rep.run.label, collection: rep.run.collection, environment: rep.run.environment, start: rep.run.start, end: rep.run.end, totals: rep.run.totals },
+  cases: rep.cases.map(c => ({ key: caseKey(c), code: c.code, folder: c.folder, iter: c.iter || 0, status: c.status })) });
+
+// ---------------- báo cáo Markdown ----------------
+const ST_LABEL = { pass: 'PASS', fail: 'FAIL', skip: 'BỎ QUA', probe: 'THĂM DÒ', 'no-test': 'KHÔNG TEST' };
+const TREND_LABEL = { 'new-fail': 'MỚI FAIL', 'still-fail': 'VẪN FAIL', fixed: 'ĐÃ HẾT LỖI' };
+const fmtMs = ms => ms === undefined || ms === null ? '' : ms >= 60000 ? Math.floor(ms / 60000) + ' phút ' + Math.round((ms % 60000) / 1000) + ' giây' : ms >= 1000 ? (ms / 1000).toFixed(1) + ' giây' : ms + ' ms';
+const caseTitle = c => c.code + (c.iter ? ' (vòng ' + c.iter + ')' : '');
+const optText = o => { if (!o) return ''; const a = [];
+  if (o.iterations > 1) a.push('lặp ' + o.iterations + ' lần'); if (o.dataFile) a.push('file dữ liệu ' + o.dataFile + (o.dataRows ? ' (' + o.dataRows + ' dòng)' : ''));
+  if (o.delay) a.push('nghỉ ' + o.delay + ' ms giữa request'); if (o.bail) a.push('dừng ở lỗi đầu tiên'); if (o.timeout) a.push('timeout ' + Math.round(o.timeout / 1000) + ' giây');
+  if (o.keepVars) a.push('giữ biến giữa các folder'); if (o.overrides) a.push('đã sửa kiểm tra ở ' + o.overrides + ' request'); return a.join(', '); };
 function toMarkdown(rep) {
-  const t = rep.run.totals;
-  let md = `# Kết quả chạy: ${rep.run.label}\n\n- Thời gian: ${rep.run.start} → ${rep.run.end}\n- Collection: ${rep.run.collection}\n- Environment: ${rep.run.environment}\n- Folder: ${rep.run.folders.join(' ; ') || 'toàn bộ'}\n\n`;
-  md += `| Tổng case | PASS | FAIL | BỎ QUA | THĂM DÒ |\n|---|---|---|---|---|\n| ${t.cases} | ${t.pass} | ${t.fail} | ${t.skip} | ${t.probe} |\n\n`;
+  const t = rep.run.totals, cell = x => String(x === undefined || x === null ? '' : x).replace(/\|/g, '/').replace(/\r?\n/g, ' ');
+  const fence = (s, n) => { s = pretty(s || ''); if (s.length > n) s = s.slice(0, n) + '\n... (cắt bớt, xem báo cáo HTML)'; return '```json\n' + s.replace(/```/g, "'''") + '\n```\n'; };
+  let md = `# Kết quả chạy: ${rep.run.label}\n\n`;
+  md += `- Thời gian: ${rep.run.start} → ${rep.run.end}${rep.run.durationMs ? ' (' + fmtMs(rep.run.durationMs) + ')' : ''}\n- Collection: ${rep.run.collection}\n- Environment: ${rep.run.environment}\n- Folder: ${(rep.run.folders || []).join(' ; ') || 'toàn bộ'}\n`;
+  if (optText(rep.run.options)) md += `- Tuỳ chọn chạy: ${optText(rep.run.options)}\n`;
+  if (rep.run.aborted) md += `- **Lượt chạy bị dừng giữa chừng** – kết quả chưa đủ.\n`;
+  md += `\n## Tổng quan\n\n| Tổng case | PASS | FAIL | BỎ QUA | THĂM DÒ | KHÔNG TEST | Request | Assertion lỗi | TB / request | Request chậm (≥ ${fmtMs(rep.run.slowMs)}) |\n|---|---|---|---|---|---|---|---|---|---|\n`;
+  md += `| ${t.cases} | ${t.pass} | ${t.fail} | ${t.skip} | ${t.probe} | ${t.noTest || 0} | ${t.requests} | ${t.assertionsFailed}/${t.assertions} | ${fmtMs(t.avgMs)} | ${t.slow || 0} |\n\n`;
+  const cmp = rep.run.compare;
+  if (cmp) {
+    md += `## So với lần lưu trước (${cmp.label}, ${cmp.at})\n\n- Mới FAIL: **${cmp.newFail}**${cmp.newFail ? ' – ' + rep.cases.filter(c => c.trend === 'new-fail').map(caseTitle).join(', ') : ''}\n`;
+    md += `- Vẫn FAIL: ${cmp.stillFail}\n- Đã hết lỗi: ${cmp.fixed}${cmp.fixed ? ' – ' + rep.cases.filter(c => c.trend === 'fixed').map(caseTitle).join(', ') : ''}\n\n`;
+  }
+  const groups = {}; rep.cases.forEach(c => { (groups[c.folder || '(gốc)'] = groups[c.folder || '(gốc)'] || []).push(c); });
+  if (Object.keys(groups).length > 1) {
+    md += `## Theo folder\n\n| Folder | Case | PASS | FAIL | BỎ QUA | THĂM DÒ | Thời gian |\n|---|---|---|---|---|---|---|\n`;
+    for (const [f, l] of Object.entries(groups)) { const n = s => l.filter(c => c.status === s).length; md += `| ${cell(f)} | ${l.length} | ${n('pass')} | ${n('fail')} | ${n('skip')} | ${n('probe')} | ${fmtMs(l.reduce((a, c) => a + (c.ms || 0), 0))} |\n`; }
+    md += '\n';
+  }
   const fails = rep.cases.filter(c => c.status === 'fail');
-  if (fails.length) {
-    const cell = x => String(x || '').replace(/\|/g, '/').replace(/\n/g, ' ');
-    md += `## Case FAIL (${fails.length})\n\n| Case | Folder | Kết quả mong muốn | Kết quả hiện tại | Chi tiết lỗi |\n|---|---|---|---|---|\n`;
-    fails.forEach(c => { md += `| ${c.code} | ${c.folder} | ${cell(c.expected)} | ${cell(c.actual)} | ${cell(c.failed.join('<br>')).slice(0, 900)} |\n`; });
-  } else md += 'Không có case FAIL.\n';
+  md += `## Case FAIL (${fails.length})\n\n`;
+  if (!fails.length) md += 'Không có case FAIL.\n\n';
+  fails.forEach(c => {
+    md += `### ${caseTitle(c)} – ${cell(c.name.replace(c.code, '').trim())}${c.trend ? ' `' + TREND_LABEL[c.trend] + '`' : ''}\n\n`;
+    md += `- Folder: ${c.folder || '(gốc)'}\n- Kết quả mong muốn: ${cell(c.expected) || '(không ghi kỳ vọng)'}\n- Kết quả hiện tại: ${cell(c.actual)}\n`;
+    if (c.failed.length) md += `- Lý do FAIL:\n${c.failed.map(x => '  - ' + cell(x).slice(0, 600)).join('\n')}\n`;
+    const bad = c.steps.find(s => s.requestError || s.assertions.some(a => !a.passed && !a.skipped)) || c.steps[0];
+    if (bad) {
+      md += `- Request lỗi: \`${bad.method || ''} ${bad.url || ''}\` → HTTP ${bad.httpStatus === undefined ? '-' : bad.httpStatus} · ${fmtMs(bad.timeMs)}\n\n`;
+      if (bad.requestBody) md += `Request body:\n\n${fence(bad.requestBody, 1500)}\n`;
+      if (bad.responseBody) md += `Response body:\n\n${fence(bad.responseBody, 2500)}\n`;
+    }
+  });
   const probes = rep.cases.filter(c => c.status === 'probe');
   if (probes.length) {
-    md += `\n## Case THĂM DÒ (${probes.length})\n\n| Case | Kết quả |\n|---|---|\n`;
-    probes.forEach(c => { const a = c.steps.flatMap(s => s.assertions).find(x => /\[THĂM DÒ\]/.test(x.name)); md += `| ${c.code} | ${(a ? a.name : '').replace(/\|/g, '/')} |\n`; });
+    md += `## Case THĂM DÒ (${probes.length})\n\n| Case | Folder | Ghi nhận |\n|---|---|---|\n`;
+    probes.forEach(c => { const a = c.steps.flatMap(s => s.assertions).find(x => /\[THĂM DÒ\]/.test(x.name)); md += `| ${cell(caseTitle(c))} | ${cell(c.folder)} | ${cell(a ? a.name : c.actual)} |\n`; });
+    md += '\n';
   }
+  if (rep.run.slowest && rep.run.slowest.length) {
+    md += `## Request chậm nhất\n\n| Thời gian | Case | Request | HTTP |\n|---|---|---|---|\n`;
+    rep.run.slowest.forEach(s => { md += `| ${fmtMs(s.ms)}${s.ms >= rep.run.slowMs ? ' ⚠' : ''} | ${cell(caseTitle(s))} | ${cell((s.method || '') + ' ' + s.name)} | ${s.http === undefined ? '' : s.http} |\n`; });
+    md += '\n';
+  }
+  md += `## Tất cả case (${rep.cases.length})\n\n| # | Trạng thái | Case | Folder | HTTP | Thời gian | Kết quả hiện tại |\n|---|---|---|---|---|---|---|\n`;
+  rep.cases.forEach((c, i) => { const m = c.steps.find(s => !isCheckStep(s.name)) || c.steps[0] || {};
+    md += `| ${i + 1} | ${ST_LABEL[c.status] || c.status}${c.trend ? ' (' + TREND_LABEL[c.trend] + ')' : ''} | ${cell(caseTitle(c))} | ${cell(c.folder)} | ${m.httpStatus === undefined ? '' : m.httpStatus} | ${fmtMs(c.ms)} | ${cell(c.actual).slice(0, 200)} |\n`; });
   return md;
 }
 
@@ -150,22 +240,26 @@ function toMarkdown(rep) {
 const esc = s => String(s === undefined || s === null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const pretty = s => { if (!s) return ''; try { return JSON.stringify(JSON.parse(s), null, 2); } catch (e) { return s; } };
 function toHtml(rep, title, cases) {
+  const part = !!cases;
   cases = cases || rep.cases;
-  const cnt = st => cases.filter(c => c.status === st).length;
+  const cnt = st => cases.filter(c => c.status === st).length, tcnt = tr => cases.filter(c => c.trend === tr).length;
   const ST = { pass: ['PASS', '#1a7f37'], fail: ['FAIL', '#cf222e'], skip: ['BỎ QUA', '#6e7781'], probe: ['THĂM DÒ', '#9a6700'], 'no-test': ['KHÔNG TEST', '#6e7781'] };
+  const TR = { 'new-fail': ['MỚI FAIL', '#cf222e'], 'still-fail': ['VẪN FAIL', '#9a6700'], fixed: ['ĐÃ HẾT LỖI', '#1a7f37'] };
   const groups = {};
   cases.forEach(c => { (groups[c.folder || '(gốc)'] = groups[c.folder || '(gốc)'] || []).push(c); });
+  const slowMs = rep.run.slowMs || SLOW_MS;
   let body = '';
   for (const [folder, list] of Object.entries(groups)) {
     const f = list.filter(c => c.status === 'fail').length;
-    body += `<section class="folder"><h2>${esc(folder)} <span class="muted">(${list.length} case${f ? `, <b class="cfail">${f} FAIL</b>` : ''})</span></h2>`;
+    body += `<section class="folder"><h2>${esc(folder)} <span class="muted">(${list.length} case${f ? `, <b class="cfail">${f} FAIL</b>` : ''} · ${esc(fmtMs(list.reduce((a, c) => a + (c.ms || 0), 0)))})</span></h2>`;
     list.forEach(c => {
       const [lab, col] = ST[c.status] || [c.status, '#555'];
-      body += `<details class="case st-${c.status}" data-st="${c.status}" ${c.status === 'fail' ? 'open' : ''}><summary><span class="badge" style="background:${col}">${lab}</span> <b>${esc(c.code)}</b> ${esc(c.name.replace(c.code, '').trim())}</summary>`;
+      const tr = c.trend && TR[c.trend];
+      body += `<details class="case st-${c.status}" data-st="${c.status}" data-tr="${c.trend || ''}" ${c.status === 'fail' ? 'open' : ''}><summary><span class="badge" style="background:${col}">${lab}</span>${tr ? ` <span class="badge" style="background:#fff;color:${tr[1]};border:1px solid ${tr[1]}">${tr[0]}</span>` : ''} <b>${esc(caseTitle(c))}</b> ${esc(c.name.replace(c.code, '').trim())} <span class="muted">· ${esc(fmtMs(c.ms))}</span></summary>`;
       body += `<table class="ea"><tr><th>Kết quả mong muốn</th><th>Kết quả hiện tại</th></tr><tr><td>${esc(c.expected || '(không ghi kỳ vọng)')}</td><td class="${c.status === 'fail' ? 'bad' : ''}">${esc(c.actual || '')}</td></tr></table>`;
       if (c.failed && c.failed.length) body += `<div class="errs"><b>Lý do FAIL:</b>${c.failed.map(x => `<div>✖ ${esc(x)}</div>`).join('')}</div>`;
       c.steps.forEach(s => {
-        body += `<div class="step"><div class="sh"><code>${esc(s.method || '')}</code> ${esc(s.name)} <span class="muted">→ HTTP ${esc(s.httpStatus)} · ${esc(s.timeMs)} ms${s.tries > 1 ? ` · chạy ${s.tries} lần` : ''}</span></div>`;
+        body += `<div class="step"><div class="sh"><code>${esc(s.method || '')}</code> ${esc(s.name)} <span class="muted">→ HTTP ${esc(s.httpStatus)} · <span class="${s.timeMs >= slowMs ? 'slow' : ''}">${esc(fmtMs(s.timeMs))}</span>${s.tries > 1 ? ` · chạy ${s.tries} lần` : ''}</span></div>`;
         if (s.requestError) body += `<div class="errs">✖ Lỗi gửi request: ${esc(s.requestError)}</div>`;
         body += `<ul class="as">${s.assertions.map(a => `<li class="${a.skipped ? 'sk' : a.passed ? 'ok' : 'ko'}">${a.skipped ? '○' : a.passed ? '✔' : '✖'} ${esc(a.name)}${a.error ? `<div class="em">${esc(a.error)}</div>` : ''}</li>`).join('')}</ul>`;
         if (s.description) body += `<details><summary>Mô tả / kỳ vọng</summary><pre>${esc(s.description)}</pre></details>`;
@@ -177,49 +271,154 @@ function toHtml(rep, title, cases) {
     });
     body += `</section>`;
   }
+  const cmp = rep.run.compare;
+  const slow = (rep.run.slowest || []).filter(s => !part || cases.some(c => c.code === s.code && c.folder === s.folder));
+  const slowHtml = slow.length ? `<details class="box"><summary><b>Request chậm nhất</b> <span class="muted">(TB ${esc(fmtMs(rep.run.totals.avgMs))} / request · ${rep.run.totals.slow || 0} request ≥ ${esc(fmtMs(slowMs))})</span></summary><table class="ea"><tr><th style="width:110px">Thời gian</th><th>Case</th><th>Request</th><th style="width:60px">HTTP</th></tr>${slow.map(s => `<tr><td class="${s.ms >= slowMs ? 'slow' : ''}">${esc(fmtMs(s.ms))}</td><td>${esc(caseTitle(s))}</td><td>${esc((s.method || '') + ' ' + s.name)}</td><td>${esc(s.http)}</td></tr>`).join('')}</table></details>` : '';
+  const opt = optText(rep.run.options);
+  // nhúng trạng thái từng case (không có body) để lần lưu sau so sánh được, thay cho file .json
+  const data = part ? '' : `<script type="application/json" id="rep-data">${JSON.stringify(slimData(rep)).replace(/</g, '\\u003c')}</script>`;
   return `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>${esc(title)}</title><style>
 body{font:14px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;margin:24px;color:#1f2328;background:#f6f8fa}
 h1{font-size:20px;margin:0 0 4px}h2{font-size:16px;margin:24px 0 8px}.muted{color:#656d76;font-weight:normal}
 .meta{margin-bottom:12px}.cards{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
 .card{background:#fff;border:1px solid #d0d7de;border-radius:8px;padding:10px 16px;cursor:pointer;min-width:90px}.card b{font-size:22px;display:block}
-.card.on{outline:2px solid #0969da}.tools{margin:8px 0 16px}input{padding:6px 10px;border:1px solid #d0d7de;border-radius:6px;width:320px}
-details.case{background:#fff;border:1px solid #d0d7de;border-radius:8px;margin:6px 0;padding:6px 12px}
-details.case>summary{cursor:pointer;padding:2px 0}.badge{color:#fff;border-radius:4px;padding:1px 6px;font-size:12px;font-weight:600}
+.card.on{outline:2px solid #0969da}.tools{margin:8px 0 16px;display:flex;gap:8px;flex-wrap:wrap}input{padding:6px 10px;border:1px solid #d0d7de;border-radius:6px;width:320px}
+button{padding:6px 10px;border:1px solid #d0d7de;border-radius:6px;background:#fff;cursor:pointer}
+details.case,details.box{background:#fff;border:1px solid #d0d7de;border-radius:8px;margin:6px 0;padding:6px 12px}
+details.case>summary,details.box>summary{cursor:pointer;padding:2px 0}.badge{color:#fff;border-radius:4px;padding:1px 6px;font-size:12px;font-weight:600}
 .st-fail{border-left:4px solid #cf222e}.errs{background:#ffebe9;border-radius:6px;padding:6px 10px;margin:6px 0;color:#82071e;white-space:pre-wrap}
 .step{border-top:1px dashed #d0d7de;margin-top:8px;padding-top:6px}.sh code{background:#eaeef2;border-radius:4px;padding:0 4px}
 ul.as{margin:4px 0;padding-left:18px;list-style:none}li.ok{color:#1a7f37}li.ko{color:#cf222e}li.sk{color:#6e7781}.em{color:#82071e;margin-left:16px;white-space:pre-wrap}
 pre{background:#f6f8fa;border:1px solid #d0d7de;border-radius:6px;padding:8px;overflow:auto;max-height:360px;font-size:12px}
-.url{font-size:12px;word-break:break-all}
-table.ea{width:100%;border-collapse:collapse;margin:8px 0;table-layout:fixed}table.ea th{background:#f6f8fa;text-align:left;font-size:12px;color:#656d76;padding:5px 8px;border:1px solid #d0d7de;width:50%}
+.url{font-size:12px;word-break:break-all}.slow{color:#bc4c00;font-weight:600}.cmp{background:#fff;border:1px solid #d0d7de;border-radius:8px;padding:8px 12px;margin:8px 0}
+table.ea{width:100%;border-collapse:collapse;margin:8px 0;table-layout:fixed}table.ea th{background:#f6f8fa;text-align:left;font-size:12px;color:#656d76;padding:5px 8px;border:1px solid #d0d7de}
 table.ea td{padding:6px 8px;border:1px solid #d0d7de;vertical-align:top;white-space:pre-wrap;word-break:break-word}table.ea td.bad{background:#fff5f5;color:#82071e}.cfail{color:#cf222e}.hide{display:none}
 </style></head><body>
 <h1>${esc(title)}</h1>
-<div class="meta muted">Chạy lúc ${esc(rep.run.start)} → ${esc(rep.run.end)} · Collection: ${esc(rep.run.collection)} · Environment: ${esc(rep.run.environment)}</div>
+<div class="meta muted">Chạy lúc ${esc(rep.run.start)} → ${esc(rep.run.end)}${rep.run.durationMs ? ' (' + esc(fmtMs(rep.run.durationMs)) + ')' : ''} · Collection: ${esc(rep.run.collection)} · Environment: ${esc(rep.run.environment)}${opt ? ' · ' + esc(opt) : ''}${rep.run.aborted ? ' · <b class="cfail">bị dừng giữa chừng</b>' : ''}</div>
+${cmp ? `<div class="cmp">So với lần lưu trước (<b>${esc(cmp.label)}</b>, ${esc(cmp.at)}): <b class="cfail">${cmp.newFail} mới FAIL</b> · ${cmp.stillFail} vẫn FAIL · <b style="color:#1a7f37">${cmp.fixed} đã hết lỗi</b></div>` : ''}
 <div class="cards">
 <div class="card on" data-f="all"><b>${cases.length}</b>Tổng case</div>
 <div class="card" data-f="pass"><b style="color:#1a7f37">${cnt('pass')}</b>PASS</div>
 <div class="card" data-f="fail"><b style="color:#cf222e">${cnt('fail')}</b>FAIL</div>
+${cmp ? `<div class="card" data-f="tr:new-fail"><b style="color:#cf222e">${tcnt('new-fail')}</b>Mới FAIL</div><div class="card" data-f="tr:fixed"><b style="color:#1a7f37">${tcnt('fixed')}</b>Đã hết lỗi</div>` : ''}
 <div class="card" data-f="skip"><b style="color:#6e7781">${cnt('skip')}</b>BỎ QUA</div>
 <div class="card" data-f="probe"><b style="color:#9a6700">${cnt('probe')}</b>THĂM DÒ</div>
 </div>
-<div class="tools"><input id="q" placeholder="Tìm theo mã case, tên, nội dung lỗi..."></div>
+${slowHtml}
+<div class="tools"><input id="q" placeholder="Tìm theo mã case, tên, nội dung lỗi..."><button type="button" id="ex">Mở hết</button><button type="button" id="co">Thu gọn hết</button></div>
 ${body}
+${data}
 <script>
 let F='all';const q=document.getElementById('q');
-function apply(){const t=q.value.toLowerCase();document.querySelectorAll('details.case').forEach(d=>{const okF=F==='all'||d.dataset.st===F;const okQ=!t||d.textContent.toLowerCase().includes(t);d.classList.toggle('hide',!(okF&&okQ));});
+function apply(){const t=q.value.toLowerCase();document.querySelectorAll('details.case').forEach(d=>{const okF=F==='all'||(F.startsWith('tr:')?d.dataset.tr===F.slice(3):d.dataset.st===F);const okQ=!t||d.textContent.toLowerCase().includes(t);d.classList.toggle('hide',!(okF&&okQ));});
 document.querySelectorAll('section.folder').forEach(s=>s.classList.toggle('hide',!s.querySelector('details.case:not(.hide)')));}
 document.querySelectorAll('.card').forEach(c=>c.onclick=()=>{document.querySelectorAll('.card').forEach(x=>x.classList.remove('on'));c.classList.add('on');F=c.dataset.f;apply();});
 q.oninput=apply;
+document.getElementById('ex').onclick=()=>document.querySelectorAll('details.case:not(.hide)').forEach(d=>d.open=true);
+document.getElementById('co').onclick=()=>document.querySelectorAll('details.case').forEach(d=>d.open=false);
 </script></body></html>`;
 }
 
+// ---------------- sửa kiểm tra (assertion) trên giao diện, không đụng file collection ----------------
+// Lưu ở runner/sua-kiem-tra.json: { "<file collection>": { "<folder / ... / tên request>": { off: [tên kiểm tra], add: [{ kind, path, op, value }] } } }
+// Người dùng chỉ chọn và điền trên form; tool tự sinh script khi chạy. Collection gốc giữ nguyên, import lại không mất phần đã sửa.
+const OV_FILE = path.join(HERE, 'sua-kiem-tra.json');
+const OFF_TAG = ' (đã tắt trên tool)';
+function loadOverridesAll() { try { return fs.existsSync(OV_FILE) ? readJson(OV_FILE) : {}; } catch (e) { return {}; } }
+const loadOverrides = colFile => loadOverridesAll()[colFile] || {};
+function saveOverrides(colFile, map) {
+  const all = loadOverridesAll();
+  const clean = {}; Object.entries(map || {}).forEach(([k, v]) => { if (v && ((v.off || []).length || (v.add || []).length)) clean[k] = { off: v.off || [], add: v.add || [] }; });
+  if (Object.keys(clean).length) all[colFile] = clean; else delete all[colFile];
+  fs.writeFileSync(OV_FILE, JSON.stringify(all, null, 2));
+  return clean;
+}
+const itemKey = (folder, name) => (folder ? folder + ' / ' : '') + name;
+// Các loại kiểm tra trên form (nhãn hiển thị cho người không viết code)
+const CHECK_KINDS = {
+  status: { label: 'Mã HTTP', ops: ['=', '≠', 'thuộc'] },
+  field: { label: 'Trường trong response', ops: ['=', '≠', 'chứa', 'không chứa', '>', '≥', '<', '≤', 'có', 'không có', 'rỗng', 'không rỗng'] },
+  body: { label: 'Nội dung response', ops: ['chứa', 'không chứa'] },
+  time: { label: 'Thời gian phản hồi (ms)', ops: ['<', '≤'] },
+  header: { label: 'Header response', ops: ['có', '=', 'chứa'] },
+};
+const NO_VALUE = ['có', 'không có', 'rỗng', 'không rỗng'];
+function checkError(c) {
+  const k = CHECK_KINDS[c && c.kind]; if (!k) return 'Chưa chọn loại kiểm tra';
+  if (!k.ops.includes(c.op)) return 'Phép so sánh không hợp lệ';
+  if ((c.kind === 'field' || c.kind === 'header') && !String(c.path || '').trim()) return c.kind === 'field' ? 'Chưa điền tên trường (vd data.id)' : 'Chưa điền tên header';
+  if (!NO_VALUE.includes(c.op) && String(c.value === undefined ? '' : c.value).trim() === '' && c.kind !== 'field') return 'Chưa điền giá trị';
+  if (c.kind === 'time' && !(Number(c.value) > 0)) return 'Thời gian phải là số ms lớn hơn 0';
+  if (c.kind === 'status' && !String(c.value).split(/[,\s]+/).filter(Boolean).every(x => /^\d{3}$/.test(x))) return 'Mã HTTP phải là số 3 chữ số (nhiều mã cách nhau dấu phẩy)';
+  return '';
+}
+const checkLabel = c => '[Sửa] ' + (c.kind === 'field' ? c.path : c.kind === 'header' ? 'header ' + c.path : CHECK_KINDS[c.kind].label) + ' ' + c.op + (NO_VALUE.includes(c.op) ? '' : ' ' + c.value);
+// sinh 1 dòng pm.test từ kiểm tra trên form (giá trị đưa vào bằng JSON.stringify nên không chèn được code)
+function checkScript(c) {
+  const J = JSON.stringify, name = J(checkLabel(c));
+  const helpers = 'function __v(s){s=String(s).trim();if(s===\'\')return \'\';try{return JSON.parse(s);}catch(e){return s;}}' +
+    'function __get(o,p){return String(p).replace(/\\[(\\d+)\\]/g,\'.$1\').split(\'.\').filter(Boolean).reduce(function(a,k){return a==null?undefined:a[k];},o);}' +
+    'function __eq(a,b){return JSON.stringify(a)===JSON.stringify(b)||String(a)===String(b);}' +
+    'function __s(a){return typeof a===\'string\'?a:JSON.stringify(a);}function __ok(ok,m){if(!ok)throw new Error(m);}';
+  let body;
+  if (c.kind === 'status') body = `var codes=${J(String(c.value).split(/[,\s]+/).filter(Boolean).map(Number))};var ok=codes.indexOf(pm.response.code)>=0;__ok(${J(c.op)}==='≠'?!ok:ok,'HTTP '+pm.response.code);`;
+  else if (c.kind === 'time') body = `var t=pm.response.responseTime,lim=${Number(c.value)};__ok(${J(c.op)}==='<'?t<lim:t<=lim,'thời gian '+t+' ms');`;
+  else if (c.kind === 'body') body = `var has=pm.response.text().indexOf(${J(String(c.value))})>=0;__ok(${J(c.op)}==='chứa'?has:!has,'nội dung response '+(has?'có':'không có')+' '+${J(String(c.value))});`;
+  else if (c.kind === 'header') body = `var h=pm.response.headers.get(${J(c.path)});var op=${J(c.op)},v=${J(String(c.value || ''))};var ok=op==='có'?h!==undefined&&h!==null:op==='='?String(h)===v:String(h||'').indexOf(v)>=0;__ok(ok,'header = '+h);`;
+  else body = `var j;try{j=pm.response.json();}catch(e){throw new Error('Response không phải JSON');}var a=__get(j,${J(c.path)}),e=__v(${J(String(c.value === undefined ? '' : c.value))}),op=${J(c.op)},ok;
+switch(op){case '=':ok=__eq(a,e);break;case '≠':ok=!__eq(a,e);break;case 'chứa':ok=__s(a).indexOf(String(e))>=0;break;case 'không chứa':ok=a===undefined||__s(a).indexOf(String(e))<0;break;
+case '>':ok=Number(a)>Number(e);break;case '≥':ok=Number(a)>=Number(e);break;case '<':ok=Number(a)<Number(e);break;case '≤':ok=Number(a)<=Number(e);break;
+case 'có':ok=a!==undefined;break;case 'không có':ok=a===undefined;break;case 'rỗng':ok=a===undefined||a===null||a===''||(Array.isArray(a)&&!a.length)||(typeof a==='object'&&!Object.keys(a).length);break;default:ok=!(a===undefined||a===null||a===''||(Array.isArray(a)&&!a.length)||(typeof a==='object'&&!Object.keys(a).length));}
+__ok(ok,${J(c.path)}+' đang là '+(a===undefined?'(không có)':__s(a)));`;
+  return `pm.test(${name},function(){${helpers}${body}});`;
+}
+// Áp phần sửa vào bản sao collection trước khi chạy
+function applyOverrides(col, ov) {
+  if (!ov || !Object.keys(ov).length) return col;
+  col = JSON.parse(JSON.stringify(col));
+  (function walk(items, folders) {
+    for (const it of items || []) {
+      if (it.item) { walk(it.item, folders.concat(it.name)); continue; }
+      const o = ov[itemKey(folders.join(' / '), it.name)]; if (!o) continue;
+      const pre = (o.off || []).length ? `(function(){var __off=${JSON.stringify(o.off)};var __t=pm.test;pm.test=function(n,f){if(__off.indexOf(n)>=0)return __t.skip(n+${JSON.stringify(OFF_TAG)},f);return __t.apply(this,arguments);};for(var k in __t){pm.test[k]=__t[k];}})();` : '';
+      const add = (o.add || []).filter(c => !checkError(c)).map(checkScript);
+      it.event = it.event || [];
+      let ev = it.event.find(e => e.listen === 'test');
+      if (!ev) { ev = { listen: 'test', script: { type: 'text/javascript', exec: [] } }; it.event.push(ev); }
+      ev.script = Object.assign({}, ev.script); ev.script.exec = [].concat(pre ? [pre] : [], [].concat(ev.script.exec || []), add);
+    }
+  })(col.item, []);
+  return col;
+}
+const overrideCount = ov => Object.keys(ov || {}).length;
+
 // ---------------- chạy newman ----------------
-// onItem({n, name, folder, code, mark, asserts:[{name, ok, err}]}) sau mỗi request; trả về { promise, abort }
-function runNewman(col, env, folders, onItem) {
+// opts (giống Collection Runner của Postman): iterations (lặp N lần), dataFile (đường dẫn file CSV/JSON dữ liệu, mỗi dòng 1 vòng),
+// delay (ms nghỉ giữa các request), bail (dừng ở lỗi đầu tiên), timeout (ms chờ mỗi request)
+// onItem({n, name, folder, code, iter, mark, asserts:[{name, ok, err}]}) sau mỗi request; trả về { promise, abort }
+function newmanOptions(opts) {
+  opts = opts || {}; const o = { timeoutRequest: Number(opts.timeout) > 0 ? Number(opts.timeout) : 120000 };
+  if (opts.dataFile) o.iterationData = opts.dataFile;
+  if (Number(opts.iterations) > 1) o.iterationCount = Math.min(1000, Number(opts.iterations));
+  if (Number(opts.delay) > 0) o.delayRequest = Math.min(600000, Number(opts.delay));
+  if (opts.bail) o.bail = true;
+  return o;
+}
+// Đọc file dữ liệu (CSV / JSON) để báo số dòng và tên cột; lỗi thì ném ra trước khi chạy
+function readDataFile(file) {
+  const txt = fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '').trim();
+  if (/^[\[{]/.test(txt)) { const j = JSON.parse(txt); if (!Array.isArray(j)) throw new Error('File dữ liệu JSON phải là mảng [ {...}, {...} ]'); return { rows: j.length, columns: [...new Set(j.flatMap(r => Object.keys(r || {})))] }; }
+  const lines = txt.split(/\r?\n/).filter(l => l.trim());
+  if (!lines.length) throw new Error('File dữ liệu trống');
+  return { rows: lines.length - 1, columns: lines[0].split(',').map(s => s.trim().replace(/^"|"$/g, '')) };
+}
+function runNewman(col, env, folders, onItem, opts) {
   let runRef = null, aborted = false;
   const promise = new Promise((resolve, reject) => {
-    const asById = new Map(); let n = 0; const seen = new Set(), allAs = new Map();
-    const em = newman.run({ collection: col, environment: env, folder: folders && folders.length ? folders : undefined, reporters: [], timeoutRequest: 120000, insecure: true },
+    const asById = new Map(); let n = 0; const allAs = new Map();
+    if (opts && opts.overrides) col = applyOverrides(col, opts.overrides);
+    const em = newman.run(Object.assign({ collection: col, environment: env, folder: folders && folders.length ? folders : undefined, reporters: [], insecure: true }, newmanOptions(opts)),
       (err, summary) => {
         if (err) return reject(err);
         const done = new Set((summary.run.executions || []).map(e => e.item.id));
@@ -228,7 +427,7 @@ function runNewman(col, env, folders, onItem) {
       });
     em.on('start', (err, a) => { runRef = a && a.run; if (aborted && runRef) runRef.abort(); });
     em.on('assertion', (err, a) => { if (!a || !a.item) return;
-      const g = allAs.get(a.item.id) || { item: a.item, assertions: [] }; g.assertions.push({ assertion: a.assertion, skipped: !!a.skipped, error: err || undefined }); allAs.set(a.item.id, g); const l = asById.get(a.item.id) || []; l.push({ name: a.assertion, ok: !err && !a.skipped, skipped: !!a.skipped, err: err ? mask(err.message) : undefined }); asById.set(a.item.id, l); });
+      const g = allAs.get(a.item.id) || { item: a.item, assertions: [], iteration: a.cursor ? a.cursor.iteration : 0 }; g.assertions.push({ assertion: a.assertion, skipped: !!a.skipped, error: err || undefined }); allAs.set(a.item.id, g); const l = asById.get(a.item.id) || []; l.push({ name: a.assertion, ok: !err && !a.skipped, skipped: !!a.skipped, err: err ? mask(err.message) : undefined }); asById.set(a.item.id, l); });
     const respById = new Map();
     em.on('request', (err, a) => { if (!a || !a.item) return; let body = ''; try { body = a.response && a.response.stream ? a.response.stream.toString('utf8') : ''; } catch (e) {}
       let method = '', url = '', reqBody = '';
@@ -239,46 +438,42 @@ function runNewman(col, env, folders, onItem) {
       n++; const id = a.item.id, as = asById.get(id) || []; asById.delete(id);
       const rq = respById.get(id); respById.delete(id);
       const check = isCheckStep(a.item.name), code0 = caseCode(a.item.name);
+      const cyc = a.cursor && a.cursor.cycles > 1, iter = cyc ? a.cursor.iteration + 1 : 0;
       const desc = a.item.request && a.item.request.description;
       const expected = check ? '' : expectedOf(desc, as.map(x => ({ name: x.name })), code0);
       const actual = rq ? (check ? '' : actualOf(rq.code, rq.body, rq.err)) : (as.some(x => /BỎ QUA/.test(x.name)) ? 'Không chạy (BỎ QUA)' : '');
       let folder = []; try { let p = a.item.parent(); while (p && p.parent && p.parent()) { folder.unshift(p.name); p = p.parent(); } } catch (e) {}
-      const fails = as.filter(x => !x.ok && !x.skipped).length;
+      const fails = as.filter(x => !x.ok && !x.skipped).length + (rq && rq.err ? 1 : 0);
       // chi tiết request cho giao diện: không có header, thân request / response đã che mật khẩu / token và cắt ngắn
-      const req = rq ? { method: rq.method, url: mask(rq.url), code: rq.code, ms: rq.ms, err: rq.err ? mask(rq.err) : undefined,
+      const req = rq ? { path: itemKey(folder.join(' / '), a.item.name), method: rq.method, url: mask(rq.url), code: rq.code, ms: rq.ms, err: rq.err ? mask(rq.err) : undefined,
         reqBody: maskForm(mask(rq.reqBody)).slice(0, 4000), resBody: maskForm(mask(rq.body)).slice(0, 8000) } : null;
-      if (onItem) onItem({ n, name: a.item.name, folder: folder.join(' / '), code: code0, mark: fails ? 'fail' : (as.length ? 'pass' : 'wait'), fails, asserts: as, check, expected, actual, req });
+      if (onItem) onItem({ n, name: a.item.name, folder: folder.join(' / '), code: code0, iter, mark: fails ? 'fail' : (as.length ? 'pass' : 'wait'), fails, asserts: rq && rq.err ? as.concat([{ name: 'Gửi request', ok: false, err: mask(rq.err) }]) : as, check, expected, actual, req });
     });
   });
   return { promise, abort: () => { aborted = true; if (runRef) runRef.abort(); } };
 }
-// Ghi 1 báo cáo (json/md/html + latest.* + HTML riêng từng folder khi có nhiều folder)
+// Ghi 1 báo cáo: chỉ 2 dạng .md và .html (+ latest.md / latest.html, + HTML riêng từng folder khi có nhiều folder).
+// Trước khi ghi đè latest.html: so sánh với lần lưu trước (cùng collection) để đánh dấu MỚI FAIL / ĐÃ HẾT LỖI.
 function writeRep(rep, label, folders) {
   fs.mkdirSync(OUT, { recursive: true });
+  if (!rep.run.compare) compareRep(rep, latestData());
   const base = path.join(OUT, `${stamp()}_${slug(label) || 'run'}`);
-  fs.writeFileSync(base + '.json', JSON.stringify(rep, null, 2));
   fs.writeFileSync(base + '.md', toMarkdown(rep));
   fs.writeFileSync(base + '.html', toHtml(rep, 'Kết quả chạy: ' + label));
-  ['json', 'md', 'html'].forEach(ext => fs.copyFileSync(base + '.' + ext, path.join(OUT, 'latest.' + ext)));
+  ['md', 'html'].forEach(ext => fs.copyFileSync(base + '.' + ext, path.join(OUT, 'latest.' + ext)));
   const perFolder = [];
   if (folders.length > 1) folders.forEach(fn => {
-    const list = rep.cases.filter(c => c.folder === fn || c.folder.startsWith(fn + ' / ') || c.folder.endsWith(' / ' + fn) || c.folder.includes(' / ' + fn + ' / '));
+    const list = folderCases(rep, fn);
     if (!list.length) return;
     const f = base + '__' + slug(fn.split(' ')[0]) + '.html';
     fs.writeFileSync(f, toHtml(rep, 'Folder ' + fn, list)); perFolder.push(f);
   });
-  return { rep, html: base + '.html', json: base + '.json', perFolder };
+  return { rep, html: base + '.html', md: base + '.md', perFolder };
 }
+const folderCases = (rep, fn) => rep.cases.filter(c => c.folder === fn || c.folder.startsWith(fn + ' / ') || c.folder.endsWith(' / ' + fn) || c.folder.includes(' / ' + fn + ' / '));
 function writeReports(cfg, summary, label, folders, start) {
   const rep = buildReport(summary, { label, folders, collection: cfg.collection, environment: cfg.environment, start: start.toLocaleString('vi-VN'), end: new Date().toLocaleString('vi-VN'), aborted: !!summary.aborted });
   return writeRep(rep, label, folders);
-}
-// Gộp nhiều báo cáo (chạy song song từng folder) thành 1
-function mergeReps(reps, meta) {
-  const cases = reps.flatMap(r => r.cases);
-  const count = s => cases.filter(c => c.status === s).length;
-  const sum = k => reps.reduce((a, r) => a + (r.run.totals[k] || 0), 0);
-  return { run: Object.assign(meta, { totals: { cases: cases.length, pass: count('pass'), fail: count('fail'), skip: count('skip'), probe: count('probe'), noTest: count('no-test'), requests: sum('requests'), assertions: sum('assertions'), assertionsFailed: sum('assertionsFailed') } }), cases };
 }
 // Đếm số case (theo mã case, bỏ _GET/_DB) trong từng folder để làm thanh tiến độ
 function countCases(col) {
@@ -337,8 +532,10 @@ function scanCollection(col, envKeys) {
     if (!u) uses.set(k, u = { idx, req: name, stage, count: 0, script: false, guarded: false, inField: false });
     u.count++; if (kind === 'field') u.inField = true; else if (optional) u.guarded = true; else u.script = true;
   };
-  const set = (k, stage) => { if (!sets.has(k)) sets.set(k, { idx, stage }); };
+  let curName = '';
+  const set = (k, stage) => { if (!sets.has(k)) sets.set(k, { idx, stage, name: curName }); };
   const scanScript = (code, name, stage) => {
+    curName = name;
     for (const m of code.matchAll(RE.pmSet)) set(m[1], stage);
     for (const m of code.matchAll(RE.fnSet)) set(m[1], stage);
     for (const m of code.matchAll(RE.preSet)) prefixes.push({ p: m[1] || m[2], idx, stage });
@@ -397,8 +594,10 @@ function detectFields(col, env, inputs, secrets) {
     const fileVal = v.value === undefined || v.value === null ? '' : String(v.value);
     const own = inputs[k] !== undefined && inputs[k] !== null && String(inputs[k]) !== '';   // ô trống trong .inputs.json = dùng giá trị file
     const cur = secret ? (secrets[k] || fileVal) : (own ? String(inputs[k]) : fileVal);
-    const has = !!cur.trim(), required = !!(u && u.required) || sc.login.has(k) || sc.base.has(k);
-    const why = sc.login.has(k) ? 'đăng nhập' : sc.base.has(k) ? 'địa chỉ server' : !(k in vals) ? 'không có trong environment' : !fileVal.trim() ? 'trống trong environment' : 'collection dùng';
+    // biến collection tự set ở request sau (vd Authen dùng trong header của chính request đăng nhập, set ở script test): không bắt buộc nhập
+    const setLater = sc.sets.has(k) && !sc.base.has(k);
+    const has = !!cur.trim(), required = !setLater && (!!(u && u.required) || sc.login.has(k) || sc.base.has(k));
+    const why = setLater ? 'collection tự set ở request ' + (sc.sets.get(k).name || 'sau') : sc.login.has(k) ? 'đăng nhập' : sc.base.has(k) ? 'địa chỉ server' : !(k in vals) ? 'không có trong environment' : !fileVal.trim() ? 'trống trong environment' : 'collection dùng';
     const main = secret || sc.login.has(k) || sc.base.has(k) || !has || !fileVal.trim();
     out.push({
       key: k, label: LABELS[k] || k, secret, value: secret ? '' : cur, masked: secret && has ? '••••••' : '',
@@ -462,4 +661,4 @@ function defaultFolders(col, cfg) {
   const own = cfg && cfg.defaultFolders && cfg.defaultFolders[cfg.collection];
   return { folders: Array.isArray(own) ? own.filter((n, i) => top.includes(n) && own.indexOf(n) === i) : [], custom: Array.isArray(own) };
 }
-module.exports = { defaultFolders, envSecrets, detectFields, scanCollection, envSecretWarnings, isSecretKey, applyInputs, expectedOf, actualOf, isCheckStep, HERE, AUTO, OUT, SECRET_FILE, SECRET_KEYS, readJson, loadCfg, listFolders, caseCode, buildReport, toMarkdown, toHtml, runNewman, writeReports, writeRep, mergeReps, countCases, applySecrets, missingSecrets, mask, esc };
+module.exports = { loadOverrides, saveOverrides, applyOverrides, checkError, checkLabel, CHECK_KINDS, NO_VALUE, OFF_TAG, itemKey, overrideCount, compareRep, latestData, readRepData, folderCases, fmtMs, optText, readDataFile, newmanOptions, defaultFolders, envSecrets, detectFields, scanCollection, envSecretWarnings, isSecretKey, applyInputs, expectedOf, actualOf, isCheckStep, HERE, AUTO, OUT, SECRET_FILE, SECRET_KEYS, readJson, loadCfg, listFolders, caseCode, buildReport, toMarkdown, toHtml, runNewman, writeReports, writeRep, mergeReps, countCases, applySecrets, missingSecrets, mask, esc };

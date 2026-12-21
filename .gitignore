@@ -2,6 +2,8 @@
 runner/.secrets.json
 runner/.inputs.json
 runner/config.json
+runner/du-lieu/
+runner/sua-kiem-tra.json
 *.local.postman_environment.json
 # collection / environment: mỗi người tự import trên giao diện, không đưa lên repo
 *.postman_collection.json

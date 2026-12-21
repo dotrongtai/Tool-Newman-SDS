@@ -20,12 +20,17 @@
 
 **6. Xem kết quả** – ô đếm PASS / FAIL / BỎ QUA / THĂM DÒ và thanh tiến độ (bấm ô để lọc). Tab **Kết quả**: case FAIL nằm đầu; bấm vào case để mở panel bên phải: **Tổng quan** (mong muốn / thực tế), **Request / Response**, **Assertion**. Tab **Log trực tiếp**: từng request đang chạy.
 
-**7. Lưu và xem lại** – bấm **Lưu kết quả** để ghi báo cáo HTML/JSON vào thư mục `ketqua`. **Lịch sử chạy** liệt kê các lượt đã chạy; **Báo cáo** mở lại file đã lưu; **Tổng quan** hiện số liệu lần chạy gần nhất và các bước còn thiếu.
+**7. Lưu và xem lại** – bấm **Lưu kết quả** để ghi báo cáo **HTML + Markdown** vào thư mục `ketqua` (báo cáo tự so với lần lưu trước: **MỚI FAIL / VẪN FAIL / ĐÃ HẾT LỖI**). **Lịch sử chạy** liệt kê các lượt đã chạy; **Báo cáo** mở lại file đã lưu; **Tổng quan** hiện số liệu lần chạy gần nhất và các bước còn thiếu.
 
 **Mẹo**
 - Đổi collection, environment hoặc danh sách folder mặc định thì bấm **Chạy mặc định** lại.
 - Nút nào đang mờ: rê chuột vào, chú thích cho biết còn thiếu gì.
-- Chạy bằng dòng lệnh: `cd runner` rồi `node run_folder.js --folder "BH_01"`.
+- **Tuỳ chọn chạy** (trang Chạy test, dưới danh sách folder) – giống Collection Runner của Postman và thêm:
+  - **Giữ biến giữa các folder** (mặc định bật): folder sau dùng token / id do folder trước set, không cần gói vào 1 folder cha. Bật thì chạy lần lượt.
+  - **Số vòng lặp**, **File dữ liệu** CSV / JSON (mỗi dòng 1 vòng, cột = biến `{{ten_cot}}`; file lưu ở `runner/du-lieu`, không commit).
+  - **Nghỉ giữa request** (ms), **Chờ mỗi request tối đa** (giây), **Dừng ở lỗi đầu tiên**.
+- **Sửa kiểm tra (assertion) không cần biết code**: trang Chạy test → bấm vào case → tab **Sửa kiểm tra**. Bỏ tick để tắt một kiểm tra sai; thêm kiểm tra mới bằng cách chọn loại (Mã HTTP, Trường trong response, Nội dung response, Thời gian phản hồi, Header), chọn phép so sánh (=, ≠, chứa, >, <, có, rỗng…) và điền giá trị. Ô "Trường" gợi ý sẵn các trường của response lần chạy trước kèm giá trị. Phần sửa lưu ở `runner/sua-kiem-tra.json` trên máy (không commit), file collection giữ nguyên nên import lại từ Postman không mất. Chạy lại folder để áp dụng; báo cáo ghi kiểm tra đã tắt là "(đã tắt trên tool)", kiểm tra thêm có tiền tố `[Sửa]`. Chạy dòng lệnh cũng dùng phần sửa này.
+- Chạy bằng dòng lệnh: `cd runner` rồi `node run_folder.js --folder "BH_01"` (thêm `--lap 3`, `--du-lieu data.csv`, `--nghi 500`, `--cho 60`, `--dung-khi-loi`).
 - Giao diện co giãn theo cửa sổ và zoom; có dark mode theo máy; màn hẹp thì menu thu vào nút ☰.
 
 ## Báo cáo
@@ -37,13 +42,13 @@ Mỗi case có bảng **Kết quả mong muốn** (lấy từ dòng "Kỳ vọng
 | `<thời gian>_SETUP.html` | Báo cáo lượt chạy các folder mặc định |
 | `<thời gian>_<folder>.html` | Báo cáo chi tiết lượt chạy (lọc, tìm kiếm, request/response) |
 | `<thời gian>_<folder>__<mã folder>.html` | Báo cáo riêng từng folder (khi chạy nhiều folder) |
-| `<thời gian>_<folder>.json` | Chi tiết đầy đủ cho **Claude đọc** |
-| `latest.html / latest.json / latest.md` | Bản của lượt chạy mới nhất |
+| `<thời gian>_<folder>.md` | Bản Markdown: tổng quan, theo folder, chi tiết case FAIL (kèm request / response), request chậm, danh sách mọi case – **dán Jira / gửi Claude đọc** |
+| `latest.html / latest.md` | Bản của lần lưu mới nhất (lần lưu sau so sánh với `latest.html` để đánh dấu MỚI FAIL / ĐÃ HẾT LỖI) |
 
 Mật khẩu, dbToken, token đăng nhập (Authorization, chuỗi `eyJ...`) đều được che trước khi ghi file.
 
 ## Nhờ Claude đọc kết quả
-Bấm **💾 Lưu kết quả**, rồi nhắn: **"đọc kết quả mới nhất"** (Claude đọc `ketqua\latest.json`). Claude lọc case FAIL, phân loại lỗi BE / lỗi dữ liệu test, đề xuất và tạo bug Jira khi bạn đồng ý.
+Bấm **💾 Lưu kết quả**, rồi nhắn: **"đọc kết quả mới nhất"** (Claude đọc `ketqua\latest.md`). Claude lọc case FAIL, phân loại lỗi BE / lỗi dữ liệu test, đề xuất và tạo bug Jira khi bạn đồng ý.
 
 ## Trạng thái case
 - **1 case = request tạo đơn + các bước `_GET` / `_DB` đi kèm.**

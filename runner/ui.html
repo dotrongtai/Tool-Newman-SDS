@@ -155,6 +155,21 @@
               </select>
               <button type="button" class="btn btn--sm btn--ghost" id="btnUndone" title="Bỏ đánh dấu đã chạy cho mọi folder">Bỏ làm mờ</button>
             </div>
+            <details class="run-opts" id="runOpts">
+              <summary class="u-sm"><b>Tuỳ chọn chạy</b> <span class="u-muted u-xs" id="optSum"></span></summary>
+              <div class="run-opts__body">
+                <label class="check u-sm" title="Folder sau dùng biến (token, id vừa tạo...) do folder trước set. Bật thì chạy lần lượt."><input type="checkbox" id="optKeep" checked> Giữ biến giữa các folder (chạy lần lượt)</label>
+                <label class="check u-sm" title="Gặp case FAIL thì dừng, không chạy các request / folder sau"><input type="checkbox" id="optBail"> Dừng ở lỗi đầu tiên</label>
+                <label class="run-opts__row u-sm" for="optIter"><span>Số vòng lặp</span><input class="input input--sm" type="number" min="1" max="1000" id="optIter" value="1"></label>
+                <div class="run-opts__row u-sm"><span>File dữ liệu</span>
+                  <select class="input input--sm" id="optData" title="Mỗi dòng của file CSV / JSON là 1 vòng chạy, cột = biến {{ten_cot}}"><option value="">Không dùng</option></select>
+                  <button type="button" class="btn btn--sm" id="btnData" title="Nạp file .csv / .json (lưu ở runner/du-lieu, không commit)"><span data-icon="upload"></span></button>
+                  <input type="file" id="fileData" accept=".csv,.json" hidden></div>
+                <div class="u-muted u-xs" id="dataInfo"></div>
+                <label class="run-opts__row u-sm" for="optDelay"><span>Nghỉ giữa request (ms)</span><input class="input input--sm" type="number" min="0" step="100" id="optDelay" value="0"></label>
+                <label class="run-opts__row u-sm" for="optTimeout"><span>Chờ mỗi request tối đa (giây)</span><input class="input input--sm" type="number" min="1" id="optTimeout" value="120"></label>
+              </div>
+            </details>
           </section>
 
           <div class="stack runner__main">
@@ -204,12 +219,12 @@
       <!-- ============ Báo cáo ============ -->
       <section class="page" id="page-reports" data-page="reports" aria-labelledby="h-reports" hidden>
         <div class="page__head">
-          <div><h1 class="page__title" id="h-reports">Báo cáo</h1><p class="page__desc">Báo cáo đã lưu trong thư mục <b>ketqua</b> (<code>.html</code> cho người đọc, <code>.json</code> cho máy). <code>latest.*</code> là lần lưu gần nhất.</p></div>
+          <div><h1 class="page__title" id="h-reports">Báo cáo</h1><p class="page__desc">Báo cáo đã lưu trong thư mục <b>ketqua</b> (<code>.html</code> xem trên trình duyệt, <code>.md</code> dán Jira / gửi Claude đọc). <code>latest.*</code> là lần lưu gần nhất.</p></div>
           <button type="button" class="btn btn--sm" id="btnReports" title="Tải lại danh sách báo cáo"><span data-icon="refresh"></span><span>Tải lại</span></button>
         </div>
         <section class="card card--flush">
           <div class="toolbar"><div class="search"><span data-icon="search"></span><label class="u-sr" for="repSearch">Lọc báo cáo</label><input class="input" type="search" id="repSearch" placeholder="Lọc theo tên file..."></div>
-            <div class="seg" role="group" aria-label="Loại file"><button type="button" class="seg__btn is-active" data-rep="">Tất cả</button><button type="button" class="seg__btn" data-rep="html">HTML</button><button type="button" class="seg__btn" data-rep="json">JSON</button></div></div>
+            <div class="seg" role="group" aria-label="Loại file"><button type="button" class="seg__btn is-active" data-rep="">Tất cả</button><button type="button" class="seg__btn" data-rep="html">HTML</button><button type="button" class="seg__btn" data-rep="md">MD</button></div></div>
           <div id="reports"></div>
         </section>
       </section>

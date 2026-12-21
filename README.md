@@ -7,7 +7,10 @@ Tool dành cho **team test**: chạy collection Postman bằng **Newman** qua gi
 - **Import collection / environment của riêng bạn** (bấm Import hoặc kéo thả file xuất từ Postman).
 - **Tự phát hiện biến cần điền**: đọc collection theo thứ tự chạy, liệt kê biến được dùng mà không tự sinh ra (tài khoản, mật khẩu, mã công ty, id dữ liệu…). Mật khẩu / token luôn là ô ẩn.
 - **Tự chọn folder chạy mặc định** (đăng nhập, chuẩn bị dữ liệu – chạy trước, theo thứ tự bạn đặt), rồi **chọn folder** để chạy (song song tối đa 4 folder), xem **PASS / FAIL trực tiếp**.
-- **Báo cáo** HTML / JSON / Markdown có **kết quả mong muốn / kết quả hiện tại** và lý do FAIL cho từng case, lưu ở `ketqua/`.
+- **Báo cáo chỉ 2 dạng: HTML** (xem trên trình duyệt, lọc / tìm) **và Markdown** (dán Jira, gửi Claude đọc), có **kết quả mong muốn / kết quả hiện tại**, lý do FAIL, request / response của case FAIL, lưu ở `ketqua/`.
+- **Hơn Postman:** so sánh với lần lưu trước (MỚI FAIL / VẪN FAIL / ĐÃ HẾT LỖI), bảng request chậm nhất, giữ biến giữa các folder khi chạy nhiều folder, tự bỏ qua biến mà collection tự set (vd token đăng nhập).
+- **Sửa kiểm tra bằng form** (tắt / thêm assertion, chỉ chọn và điền, không viết code), không sửa file collection.
+- **Giống Postman Collection Runner:** lặp N vòng, file dữ liệu CSV / JSON, nghỉ giữa request, timeout, dừng ở lỗi đầu tiên.
 - Chạy được bằng **dòng lệnh** (`run_folder.js`), dùng cho CI trong mạng nội bộ.
 - **Che mật khẩu / token** trong báo cáo; giao diện chỉ mở trên máy bạn (127.0.0.1), mật khẩu chỉ lưu trên máy bạn, có bước quét chặn commit lộ mật khẩu.
 
@@ -45,12 +48,17 @@ Lần đầu tool tự cài thư viện (`npm ci`, khoảng 1 phút), rồi mở
 
 **6. Xem kết quả** – ô đếm PASS / FAIL / BỎ QUA / THĂM DÒ và thanh tiến độ (bấm ô để lọc). Tab **Kết quả**: case FAIL nằm đầu; bấm vào case để mở panel bên phải: **Tổng quan** (mong muốn / thực tế), **Request / Response**, **Assertion**. Tab **Log trực tiếp**: từng request đang chạy.
 
-**7. Lưu và xem lại** – bấm **Lưu kết quả** để ghi báo cáo HTML/JSON vào thư mục `ketqua`. **Lịch sử chạy** liệt kê các lượt đã chạy; **Báo cáo** mở lại file đã lưu; **Tổng quan** hiện số liệu lần chạy gần nhất và các bước còn thiếu.
+**7. Lưu và xem lại** – bấm **Lưu kết quả** để ghi báo cáo **HTML + Markdown** vào thư mục `ketqua` (báo cáo tự so với lần lưu trước: **MỚI FAIL / VẪN FAIL / ĐÃ HẾT LỖI**). **Lịch sử chạy** liệt kê các lượt đã chạy; **Báo cáo** mở lại file đã lưu; **Tổng quan** hiện số liệu lần chạy gần nhất và các bước còn thiếu.
 
 **Mẹo**
 - Đổi collection, environment hoặc danh sách folder mặc định thì bấm **Chạy mặc định** lại.
 - Nút nào đang mờ: rê chuột vào, chú thích cho biết còn thiếu gì.
-- Chạy bằng dòng lệnh: `cd runner` rồi `node run_folder.js --folder "BH_01"`.
+- **Tuỳ chọn chạy** (trang Chạy test, dưới danh sách folder) – giống Collection Runner của Postman và thêm:
+  - **Giữ biến giữa các folder** (mặc định bật): folder sau dùng token / id do folder trước set, không cần gói vào 1 folder cha. Bật thì chạy lần lượt.
+  - **Số vòng lặp**, **File dữ liệu** CSV / JSON (mỗi dòng 1 vòng, cột = biến `{{ten_cot}}`; file lưu ở `runner/du-lieu`, không commit).
+  - **Nghỉ giữa request** (ms), **Chờ mỗi request tối đa** (giây), **Dừng ở lỗi đầu tiên**.
+- **Sửa kiểm tra (assertion) không cần biết code**: trang Chạy test → bấm vào case → tab **Sửa kiểm tra**. Bỏ tick để tắt một kiểm tra sai; thêm kiểm tra mới bằng cách chọn loại (Mã HTTP, Trường trong response, Nội dung response, Thời gian phản hồi, Header), chọn phép so sánh (=, ≠, chứa, >, <, có, rỗng…) và điền giá trị. Ô "Trường" gợi ý sẵn các trường của response lần chạy trước kèm giá trị. Phần sửa lưu ở `runner/sua-kiem-tra.json` trên máy (không commit), file collection giữ nguyên nên import lại từ Postman không mất. Chạy lại folder để áp dụng; báo cáo ghi kiểm tra đã tắt là "(đã tắt trên tool)", kiểm tra thêm có tiền tố `[Sửa]`. Chạy dòng lệnh cũng dùng phần sửa này.
+- Chạy bằng dòng lệnh: `cd runner` rồi `node run_folder.js --folder "BH_01"` (thêm `--lap 3`, `--du-lieu data.csv`, `--nghi 500`, `--cho 60`, `--dung-khi-loi`).
 - Giao diện co giãn theo cửa sổ và zoom; có dark mode theo máy; màn hẹp thì menu thu vào nút ☰.
 
 ## Biến cần điền được tìm thế nào
