@@ -544,3 +544,22 @@ select.input { cursor: pointer; }
 .btn.is-up .btn__icon { transform: rotate(-90deg); } .btn.is-down .btn__icon { transform: rotate(90deg); }
 .def__status { font-size: var(--fs-xs); color: var(--c-text-muted); }
 .def__status.is-dirty { color: var(--c-probe); font-weight: 600; }
+
+/* tuỳ chọn chạy (lặp, file dữ liệu, nghỉ, timeout, giữ biến) */
+.run-opts{border-top:1px solid var(--c-border);padding:8px 12px}
+.run-opts>summary{cursor:pointer;padding:2px 0}
+.run-opts__body{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.run-opts__row{display:flex;align-items:center;gap:6px}
+.run-opts__row>span{flex:1 1 auto}
+.run-opts__row .input{width:7rem;flex:0 0 auto}
+.run-opts__row select.input{width:auto;flex:1 1 8rem;min-width:0}
+
+/* sửa kiểm tra bằng form */
+.ov{border:1px solid var(--c-border);border-radius:8px;padding:10px 12px;margin:10px 0}
+.ov__title{font-size:14px;margin:0 0 6px;display:flex;gap:6px;align-items:center}
+.ov__h{margin:8px 0 4px;text-transform:uppercase;letter-spacing:.02em}
+.ov__row{display:flex;align-items:center;gap:6px;padding:2px 0}
+.ov__offname{text-decoration:line-through}
+.ov__form{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.ov__form .input{flex:1 1 8rem;min-width:0}
+.ov__form [hidden]{display:none}

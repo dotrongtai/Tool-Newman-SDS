@@ -8,6 +8,11 @@
  *   --mac-dinh "A,B"  lần này chạy trước các folder A, B thay cho danh sách "chạy mặc định" đã chọn trên giao diện
  *   --no-save         không ghi báo cáo vào thư mục ketqua
  *   --bien            chỉ in danh sách biến cần điền (tự phát hiện từ collection + environment) rồi thoát
+ *   --lap 5           lặp 5 vòng            --du-lieu data.csv   file dữ liệu CSV/JSON, mỗi dòng 1 vòng (cột = biến)
+ *   --nghi 500        nghỉ 500 ms giữa các request              --cho 60   chờ mỗi request tối đa 60 giây
+ *   --dung-khi-loi    gặp case FAIL đầu tiên thì dừng
+ * Các folder trong 1 lệnh chạy chung 1 lượt Newman nên biến set ở folder trước dùng được ở folder sau.
+ * Báo cáo: ketqua\<thời gian>_<folder>.html và .md (+ latest.html, latest.md).
  * Biến cần điền: tool tự tìm (giống giao diện), dùng giá trị đã lưu ở runner\.inputs.json / .secrets.json; còn thiếu thì hỏi.
  * Mật khẩu / token: nhập khi được hỏi, hoặc đặt biến môi trường PM_<tên biến> (vd PM_password, PM_dbToken).
  * Mã thoát: 0 = không có case FAIL, 1 = có FAIL hoặc lỗi (dùng được cho CI).
@@ -23,7 +28,7 @@ const ask = (q, hidden) => new Promise(res => {
   rl.question(q, a => { rl.close(); if (hidden) process.stdout.write('\n'); res(a.trim()); });
 });
 const MARK = { pass: '✔', fail: '✖', wait: '…' };
-const progress = it => process.stdout.write(`${String(it.n).padStart(4)} ${MARK[it.mark]} ${it.name.slice(0, 100)}${it.fails ? '  (' + it.fails + ' lỗi)' : ''}\n`);
+const progress = it => process.stdout.write(`${String(it.n).padStart(4)} ${MARK[it.mark]} ${it.iter ? "[vòng " + it.iter + "] " : ""}${it.name.slice(0, 100)}${it.fails ? '  (' + it.fails + ' lỗi)' : ''}\n`);
 
 (async () => {
   const argv = process.argv.slice(2);
@@ -51,6 +56,16 @@ const progress = it => process.stdout.write(`${String(it.n).padStart(4)} ${MARK[
   }
   let env = L.applyInputs(envBase, inputs, secrets);
   const save = !argv.includes('--no-save');
+  const arg = k => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined; };
+  const opts = { iterations: Number(arg('--lap')) || undefined, delay: Number(arg('--nghi')) || undefined, timeout: Number(arg('--cho')) ? Number(arg('--cho')) * 1000 : undefined, bail: argv.includes('--dung-khi-loi') };
+  const ov = L.loadOverrides(cfg.collection);   // kiểm tra đã sửa trên giao diện (runner/sua-kiem-tra.json)
+  if (L.overrideCount(ov)) { opts.overrides = ov; console.log('Dùng kiểm tra đã sửa trên giao diện ở ' + L.overrideCount(ov) + ' request.'); }
+  if (arg('--du-lieu')) {
+    const f = [path.resolve(arg('--du-lieu')), path.join(L.HERE, 'du-lieu', arg('--du-lieu'))].find(x => fs.existsSync(x));
+    if (!f) { console.error('[LỖI] Không thấy file dữ liệu ' + arg('--du-lieu')); process.exit(1); }
+    const info = L.readDataFile(f); opts.dataFile = f; console.log(`File dữ liệu: ${path.basename(f)} – ${info.rows} dòng, biến: ${info.columns.join(', ')}`);
+    opts.dataRows = info.rows;
+  }
 
   const all = L.listFolders(col);
   let folders;
@@ -71,17 +86,21 @@ const progress = it => process.stdout.write(`${String(it.n).padStart(4)} ${MARK[
     const setup = defaults;
     if (setup.length) {
       console.log('=== Chạy mặc định: ' + setup.join(' → '));
-      const st = new Date(); const sum = await L.runNewman(col, env, setup, progress).promise;
+      const st = new Date(); const sum = await L.runNewman(col, env, setup, progress, { overrides: ov }).promise;
       env = sum.environment.toJSON(); const rep = L.buildReport(sum, meta('SETUP', setup, st));
       console.log(`SETUP: PASS ${rep.run.totals.pass} / FAIL ${rep.run.totals.fail}`);
     }
   }
   console.log('=== Chạy: ' + folders.join(' → '));
-  const st = new Date(); const sum = await L.runNewman(col, env, folders, progress).promise;
+  const st = new Date(); const sum = await L.runNewman(col, env, folders, progress, opts).promise;
   const label = folders.length > 3 ? folders.length + '_folder' : folders.map(n => n.split(' ')[0]).join('+');
-  const rep = L.buildReport(sum, meta(label, folders, st)); const t = rep.run.totals;
+  const rep = L.buildReport(sum, Object.assign(meta(label, folders, st), { options: Object.assign({}, opts, { dataFile: opts.dataFile ? path.basename(opts.dataFile) : undefined, overrides: L.overrideCount(ov) || undefined }) })); const t = rep.run.totals;
   console.log(`\n===== ${t.cases} case | PASS ${t.pass} | FAIL ${t.fail} | BỎ QUA ${t.skip} | THĂM DÒ ${t.probe} =====`);
-  rep.cases.filter(c => c.status === 'fail').forEach(c => console.log(`✖ ${c.code}  mong muốn: ${c.expected}\n         hiện tại: ${c.actual}`));
-  if (save) { const o = L.writeRep(rep, label, folders); console.log('Báo cáo: ' + o.html); }
+  rep.cases.filter(c => c.status === 'fail').forEach(c => console.log(`✖ ${c.code}${c.iter ? " (vòng " + c.iter + ")" : ""}  mong muốn: ${c.expected}\n         hiện tại: ${c.actual}`));
+  if (save) {
+    const o = L.writeRep(rep, label, folders); const c = rep.run.compare;
+    if (c) console.log(`So với lần lưu trước (${c.label}): ${c.newFail} mới FAIL, ${c.stillFail} vẫn FAIL, ${c.fixed} đã hết lỗi`);
+    console.log('Báo cáo: ' + o.html + '\n         ' + o.md);
+  }
   process.exit(t.fail ? 1 : 0);
 })().catch(e => { console.error('[LỖI] ' + e.message); process.exit(1); });

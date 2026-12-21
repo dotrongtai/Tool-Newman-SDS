@@ -3,7 +3,7 @@
  * Giao diện web chạy test Postman theo folder (Newman). Mở bằng chay_test.bat → trình duyệt http://localhost:8765
  * - Nhập mật khẩu + dbToken (lưu ở runner\.secrets.json nếu chọn ghi nhớ)
  * - Tự chạy SETUP_01 + SP_SETUP, sau đó chọn folder để chạy, xem PASS/FAIL trực tiếp
- * - Báo cáo ghi ở Automation\ketqua (html cho người, json cho Claude)
+ * - Báo cáo ghi ở thư mục ketqua: .html (xem trên trình duyệt) và .md (dán Jira / gửi Claude đọc)
  * Server chỉ nghe trên 127.0.0.1 (máy bạn), không mở ra mạng ngoài.
  */
 if (Number(process.versions.node.split('.')[0]) < 16) { console.error('[LỖI] Cần Node.js 16 trở lên (đang dùng ' + process.version + '). Tải bản LTS tại https://nodejs.org'); process.exit(1); }
@@ -26,11 +26,15 @@ let job = null;                                // lần chạy hiện tại (c�
 const history = [];                            // các lần chạy đã xong
 const results = new Map();                     // kết quả trong bộ nhớ, chỉ ghi ra ketqua khi bấm Lưu (id -> {rep, label, folders, saved})
 function keepResult(id, rep, label, folders) {
+  L.compareRep(rep, L.latestData());   // so với lần lưu gần nhất (latest.html) để đánh dấu MỚI FAIL / ĐÃ HẾT LỖI
   results.set(String(id), { rep, label, folders, saved: null });
   while (results.size > 30) results.delete(results.keys().next().value);
 }
 const previewUrl = (id, folder) => '/preview/' + id + (folder ? '?folder=' + encodeURIComponent(folder) : '');
-const folderCases = (rep, fn) => rep.cases.filter(c => c.folder === fn || c.folder.startsWith(fn + ' / ') || c.folder.endsWith(' / ' + fn) || c.folder.includes(' / ' + fn + ' / '));
+const folderCases = L.folderCases;
+// file dữ liệu (CSV / JSON) cho chạy nhiều vòng – lưu trên máy, không commit
+const DATA_DIR = path.join(L.HERE, 'du-lieu');
+const listData = () => fs.existsSync(DATA_DIR) ? fs.readdirSync(DATA_DIR).filter(f => /\.(csv|json)$/i.test(f)).map(f => { try { return Object.assign({ name: f }, L.readDataFile(path.join(DATA_DIR, f))); } catch (e) { return { name: f, error: e.message }; } }) : [];
 const clients = new Set();
 
 function loadAll() {
@@ -78,11 +82,12 @@ function state() {
     collectionName: (col.info && col.info.name) || '', envName: envBase.name || '',
     doneFolders: Object.fromEntries(doneFolders),
     folders: folders.map(f => Object.assign({}, f, { cases: counts[f.name] || 0, setup: isDefault(f, d.folders) })),
+    dataFiles: listData(),
     defaultFolders: d.folders,
     setup: setupInfo, job: job && publicJob(job), history,
   };
 }
-const publicJob = j => ({ id: j.id, kind: j.kind, label: j.label, folders: j.folders, total: j.total, done: j.cases.filter(c => c.final).length, status: j.status, startedAt: j.startedAt, endedAt: j.endedAt, totals: j.totals, cases: j.cases.map(slim), html: j.html, perFolder: j.perFolder, concurrency: j.concurrency, saved: (results.get(String(j.id)) || {}).saved || null });
+const publicJob = j => ({ id: j.id, kind: j.kind, label: j.label, folders: j.folders, total: j.total, done: j.cases.filter(c => c.final).length, status: j.status, startedAt: j.startedAt, endedAt: j.endedAt, totals: j.totals, cases: j.cases.map(slim), html: j.html, perFolder: j.perFolder, concurrency: j.concurrency, options: j.options, saved: (results.get(String(j.id)) || {}).saved || null });
 
 // ---- theo dõi trạng thái case trực tiếp từ từng request ----
 function caseStatus(as) {
@@ -104,13 +109,13 @@ function makeTracker(j, worker) {
   };
   return {
     item(it) {
-      const key = it.folder + '|' + it.code;
+      const key = it.folder + '|' + it.code + (it.iter ? '|' + it.iter : '');
       if (!cur || cur.key !== key) {
         finalize();
         j.caseMap = j.caseMap || new Map();
         const old = j.caseMap.get(key);
         if (old) { cur = old; cur.status = 'running'; cur.final = false; cur.t0 = Date.now() - (cur.ms || 0); }   // bước kiểm _GET/_DB dồn cuối folder: nhập lại vào case đã tạo đơn
-        else { cur = { key, code: it.code, name: it.name, folder: it.folder, status: 'running', asserts: [], steps: 0, t0: Date.now(), final: false }; j.cases.push(cur); j.caseMap.set(key, cur); }
+        else { cur = { key, code: it.iter ? it.code + ' #' + it.iter : it.code, name: it.name, folder: it.folder, status: 'running', asserts: [], steps: 0, t0: Date.now(), final: false }; j.cases.push(cur); j.caseMap.set(key, cur); }
         emit({ t: 'case', jobId: j.id, c: slim(cur), done: j.cases.filter(c => c.final).length, totals: j.totals });
       }
       cur.steps++;
@@ -146,7 +151,7 @@ async function runSetup() {
   const j = job = { id: Date.now(), kind: 'setup', label: 'SETUP', folders: setup, total: setup.reduce((a, f) => a + (counts[f] || 0), 0), cases: [], status: 'running', startedAt: Date.now(), totals: {}, concurrency: 1 };
   setupInfo = { status: 'running' }; emit({ t: 'job', job: publicJob(j) }); emit({ t: 'setup', setup: setupInfo });
   const tr = makeTracker(j, 1);
-  const r = L.runNewman(col, fullEnv(), setup, it => tr.item(it)); j.abort = r.abort;
+  const r = L.runNewman(col, fullEnv(), setup, it => tr.item(it), { overrides: L.loadOverrides(cfg.collection) }); j.abort = r.abort;
   const st = new Date();
   try {
     const sum = await r.promise; tr.end();
@@ -163,7 +168,21 @@ async function runSetup() {
 }
 
 // ---- chạy folder (song song tối đa N folder) ----
-async function runFolders(folders, concurrency) {
+// opts: { iterations, dataFile, delay, bail, timeout, keepVars } – xem L.newmanOptions
+function cleanOpts(o) {
+  o = o || {}; const r = {};
+  if (Number(o.iterations) > 1) r.iterations = Math.min(1000, Math.floor(Number(o.iterations)));
+  if (o.dataFile) { const n = path.basename(String(o.dataFile)), f = path.join(DATA_DIR, n); if (!fs.existsSync(f)) throw new Error('Không thấy file dữ liệu ' + n); const info = L.readDataFile(f); r.dataFile = n; r.dataPath = f; r.dataRows = info.rows; }
+  if (Number(o.delay) > 0) r.delay = Math.min(600000, Math.floor(Number(o.delay)));
+  if (Number(o.timeout) > 0) r.timeout = Math.min(600000, Math.floor(Number(o.timeout)));
+  if (o.bail) r.bail = true;
+  if (o.keepVars) r.keepVars = true;
+  r.ovMap = L.loadOverrides(cfg.collection); if (L.overrideCount(r.ovMap)) r.overrides = L.overrideCount(r.ovMap);   // kiểm tra đã sửa trên giao diện
+  return r;
+}
+const nmOpts = o => ({ iterations: o.iterations, dataFile: o.dataPath, delay: o.delay, bail: o.bail, timeout: o.timeout, overrides: o.ovMap });
+const pubOpts = o => { const r = Object.assign({}, o); delete r.dataPath; delete r.ovMap; return r; };
+async function runFolders(folders, concurrency, opts) {
   if (job && job.status === 'running') throw new Error('Đang có lượt chạy, đợi xong hoặc bấm Dừng.');
   if (!setupEnv && !defs().folders.length) {   // không có folder chạy mặc định: chạy thẳng với environment + biến đã nhập
     const miss = missing(); if (miss.length) throw new Error('Chưa nhập ' + miss.join(', '));
@@ -176,30 +195,34 @@ async function runFolders(folders, concurrency) {
   // chọn folder cha thì bỏ folder con trùng
   folders = folders.filter(f => { const x = all.find(y => y.name === f); return !(x.parent && folders.includes(x.parent)); });
   if (!folders.length) throw new Error('Chưa chọn folder.');
-  concurrency = Math.max(1, Math.min(4, Number(concurrency) || 1));
+  opts = cleanOpts(opts);
+  concurrency = opts.keepVars ? 1 : Math.max(1, Math.min(4, Number(concurrency) || 1));   // giữ biến giữa folder = phải chạy lần lượt
   const label = folders.length > 3 ? folders.length + '_folder' : folders.map(n => n.split(' ')[0]).join('+');
-  const j = job = { id: Date.now(), kind: 'run', label, folders, total: folders.reduce((a, f) => a + (counts[f] || 0), 0), cases: [], status: 'running', startedAt: Date.now(), totals: {}, concurrency, aborts: [] };
+  const j = job = { id: Date.now(), kind: 'run', label, folders, total: folders.reduce((a, f) => a + (counts[f] || 0), 0), cases: [], status: 'running', startedAt: Date.now(), totals: {}, concurrency, aborts: [], options: pubOpts(opts) };
   j.abort = () => { j.stopReq = true; j.aborts.forEach(a => a()); };
   emit({ t: 'job', job: publicJob(j) });
   const st = new Date(), reps = [], queue = folders.slice();
+  let chainEnv = JSON.parse(JSON.stringify(setupEnv));   // giữ biến giữa folder: folder sau dùng environment sau khi folder trước chạy xong
   const worker = async (w) => {
     while (queue.length && !j.stopReq) {
       const f = queue.shift(); const tr = makeTracker(j, w);
-      const r = L.runNewman(col, JSON.parse(JSON.stringify(setupEnv)), [f], it => tr.item(it)); j.aborts.push(r.abort);
+      const r = L.runNewman(col, opts.keepVars ? chainEnv : JSON.parse(JSON.stringify(setupEnv)), [f], it => tr.item(it), nmOpts(opts)); j.aborts.push(r.abort);
       try {
         const sum = await r.promise; tr.end(); const rp = L.buildReport(sum, {}); reps.push({ f, rep: rp });
+        if (opts.keepVars && !sum.aborted) chainEnv = sum.environment.toJSON();
         if (!sum.aborted) { const info = { totals: rp.run.totals, at: new Date().toLocaleTimeString('vi-VN') }; doneFolders.set(f, info); emit({ t: 'folderDone', name: f, info }); }
+        if (opts.bail && rp.run.totals.fail) { j.stopReq = true; emit({ t: 'log', msg: 'Dừng ở lỗi đầu tiên: folder ' + f + ' có case FAIL, không chạy các folder sau.' }); }
       }
       catch (e) { tr.end(); emit({ t: 'log', msg: 'Lỗi chạy ' + f + ': ' + e.message }); }
     }
   };
   await Promise.all(Array.from({ length: concurrency }, (_, i) => worker(i + 1)));
   reps.sort((a, b) => folders.indexOf(a.f) - folders.indexOf(b.f));
-  const merged = L.mergeReps(reps.map(x => x.rep), { label, folders, collection: cfg.collection, environment: cfg.environment, start: st.toLocaleString('vi-VN'), end: new Date().toLocaleString('vi-VN'), aborted: !!j.stopReq });
+  const merged = L.mergeReps(reps.map(x => x.rep), { label, folders, collection: cfg.collection, environment: cfg.environment, start: st.toLocaleString('vi-VN'), end: new Date().toLocaleString('vi-VN'), aborted: !!j.stopReq, options: pubOpts(opts), durationMs: Date.now() - j.startedAt });
   keepResult(j.id, merged, label, folders);
   j.status = j.stopReq ? 'stopped' : 'done'; j.endedAt = Date.now(); j.html = previewUrl(j.id);
   j.perFolder = folders.length > 1 ? folders.filter(fn => folderCases(merged, fn).length).map(fn => ({ name: fn.split(' ')[0], url: previewUrl(j.id, fn) })) : [];
-  history.unshift({ id: j.id, label, at: new Date().toLocaleString('vi-VN'), totals: merged.run.totals, html: j.html, ms: j.endedAt - j.startedAt, stopped: !!j.stopReq, saved: null });
+  history.unshift({ id: j.id, label, at: new Date().toLocaleString('vi-VN'), totals: merged.run.totals, compare: merged.run.compare, html: j.html, ms: j.endedAt - j.startedAt, stopped: !!j.stopReq, saved: null });
   emit({ t: 'done', job: publicJob(j) });
 }
 
@@ -239,7 +262,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, state());
     }
     if (req.method === 'GET' && u.pathname === '/api/reports') {   // báo cáo đã lưu trong thư mục ketqua (chỉ tên, ngày, dung lượng)
-      const list = fs.existsSync(L.OUT) ? fs.readdirSync(L.OUT).filter(f => /\.(html|json)$/i.test(f)).map(f => { const st = fs.statSync(path.join(L.OUT, f)); return { name: f, url: reportUrl(f), size: st.size, at: st.mtimeMs }; }) : [];
+      const list = fs.existsSync(L.OUT) ? fs.readdirSync(L.OUT).filter(f => /\.(html|md)$/i.test(f)).map(f => { const st = fs.statSync(path.join(L.OUT, f)); return { name: f, url: reportUrl(f), size: st.size, at: st.mtimeMs }; }) : [];
       return send(res, 200, { folder: L.OUT, reports: list.sort((a, b) => b.at - a.at).slice(0, 200) });
     }
     if (req.method === 'GET' && u.pathname === '/api/events') {
@@ -256,7 +279,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && u.pathname === '/api/save') {
       const b = await readBody(req); const r = results.get(String(b.id));
       if (!r) return send(res, 404, { error: 'Kết quả không còn trong bộ nhớ' });
-      if (!r.saved) { const o = L.writeRep(r.rep, r.label, r.folders); r.saved = { html: reportUrl(o.html), json: path.basename(o.json), file: o.html, perFolder: o.perFolder.map(f => path.basename(f)) }; }
+      if (!r.saved) { const o = L.writeRep(r.rep, r.label, r.folders); r.saved = { html: reportUrl(o.html), md: path.basename(o.md), file: o.html, perFolder: o.perFolder.map(f => path.basename(f)) }; }
       const h = history.find(x => String(x.id) === String(b.id)); if (h) h.saved = r.saved;
       emit({ t: 'saved', id: b.id, saved: r.saved, history });
       return send(res, 200, { ok: true, saved: r.saved, folder: L.OUT });
@@ -264,7 +287,8 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && u.pathname.startsWith('/reports/')) {
       const f = path.join(L.OUT, path.basename(decodeURIComponent(u.pathname.slice(9))));
       if (!fs.existsSync(f)) return send(res, 404, 'Không thấy báo cáo', 'text/plain; charset=utf-8');
-      return send(res, 200, fs.readFileSync(f), f.endsWith('.html') ? 'text/html; charset=utf-8' : 'application/json; charset=utf-8');
+      if (!/\.(html|md)$/i.test(f)) return send(res, 404, 'Chỉ mở được báo cáo .html / .md', 'text/plain; charset=utf-8');
+      return send(res, 200, fs.readFileSync(f), f.endsWith('.html') ? 'text/html; charset=utf-8' : 'text/plain; charset=utf-8');
     }
     if (req.method === 'POST' && u.pathname === '/api/inputs') {
       if (job && job.status === 'running') return send(res, 409, { error: 'Đang chạy, đợi xong hoặc bấm Dừng.' });
@@ -297,6 +321,34 @@ const server = http.createServer(async (req, res) => {
       cfg[kind] = name; writeCfg(); loadAll(); setupEnv = null; setupInfo = { status: 'idle' };
       return send(res, 200, Object.assign({ ok: true, imported: name }, state()));
     }
+    if (u.pathname === '/api/overrides') {   // sửa kiểm tra của từng request (form, không viết code)
+      if (req.method === 'GET') return send(res, 200, { map: L.loadOverrides(cfg.collection), kinds: L.CHECK_KINDS, noValue: L.NO_VALUE, offTag: L.OFF_TAG });
+      if (req.method !== 'POST') return send(res, 405, { error: 'Chỉ GET / POST' });
+      if (job && job.status === 'running') return send(res, 409, { error: 'Đang chạy, đợi xong hoặc bấm Dừng.' });
+      if (!cfg.collection) return send(res, 400, { error: 'Chưa có collection.' });
+      const b = await readBody(req), map = L.loadOverrides(cfg.collection);
+      if (b.clearAll) return send(res, 200, { map: L.saveOverrides(cfg.collection, {}) });
+      const key = String(b.key || ''); if (!key) return send(res, 400, { error: 'Thiếu request' });
+      const off = (Array.isArray(b.off) ? b.off : []).map(String).filter(Boolean);
+      const add = (Array.isArray(b.add) ? b.add : []).map(c => ({ kind: String(c.kind || ''), path: String(c.path || '').trim(), op: String(c.op || ''), value: String(c.value === undefined || c.value === null ? '' : c.value).trim() }));
+      const bad = add.map(L.checkError).find(Boolean); if (bad) return send(res, 400, { error: bad });
+      map[key] = { off: [...new Set(off)], add };
+      return send(res, 200, { map: L.saveOverrides(cfg.collection, map) });
+    }
+    if (req.method === 'POST' && u.pathname === '/api/data') {   // nạp file dữ liệu CSV / JSON (Postman: Select File trong Collection Runner)
+      const b = await readBody(req);
+      let name = path.basename(String(b.name || '')).replace(/[^\w.\- ()]+/g, '_');
+      if (!/\.(csv|json)$/i.test(name)) return send(res, 400, { error: 'Chỉ nhận file .csv hoặc .json' });
+      fs.mkdirSync(DATA_DIR, { recursive: true }); const f = path.join(DATA_DIR, name);
+      fs.writeFileSync(f, String(b.content || ''));
+      try { const info = L.readDataFile(f); return send(res, 200, Object.assign({ ok: true, name }, info, { dataFiles: listData() })); }
+      catch (e) { fs.unlinkSync(f); return send(res, 400, { error: 'File dữ liệu lỗi: ' + e.message }); }
+    }
+    if (req.method === 'POST' && u.pathname === '/api/data/delete') {
+      const b = await readBody(req), f = path.join(DATA_DIR, path.basename(String(b.name || '')));
+      if (fs.existsSync(f) && /\.(csv|json)$/i.test(f)) fs.unlinkSync(f);
+      return send(res, 200, { ok: true, dataFiles: listData() });
+    }
     if (req.method === 'POST' && u.pathname === '/api/select') {
       if (job && job.status === 'running') return send(res, 409, { error: 'Đang chạy, đợi xong hoặc bấm Dừng.' });
       const b = await readBody(req), fl = listFiles();
@@ -307,7 +359,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && u.pathname === '/api/undone') { doneFolders.clear(); return send(res, 200, state()); }
     if (req.method === 'POST' && u.pathname === '/api/setup') { runSetup().catch(e => emit({ t: 'log', msg: e.message })); return send(res, 200, { ok: true }); }
-    if (req.method === 'POST' && u.pathname === '/api/run') { const b = await readBody(req); runFolders(b.folders || [], b.concurrency).catch(e => emit({ t: 'log', msg: e.message })); return send(res, 200, { ok: true }); }
+    if (req.method === 'POST' && u.pathname === '/api/run') { const b = await readBody(req); runFolders(b.folders || [], b.concurrency, b.options).catch(e => emit({ t: 'log', msg: e.message })); return send(res, 200, { ok: true }); }
     if (req.method === 'POST' && u.pathname === '/api/stop') { if (job && job.abort) job.abort(); return send(res, 200, { ok: true }); }
     if (req.method === 'POST' && u.pathname === '/api/reload') {
       if (job && job.status === 'running') return send(res, 409, { error: 'Đang chạy' });

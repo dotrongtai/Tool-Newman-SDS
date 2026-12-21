@@ -33,7 +33,7 @@
   const running = () => !!(job && job.status === 'running');
 
   async function load() { S = await api.get('/api/state'); if (S.error) return toast('Không tải được trạng thái tool: ' + S.error, 'error', 15000); render(); if (S.job) setJob(S.job); else { renderStats(); renderDashboard(); } }
-  function render() { renderFiles(); renderDefaults(); renderVars(); renderSetup(); renderTree(); renderHist(); renderNav(); renderDashboard(); buttons(); }
+  function render() { renderFiles(); renderDefaults(); renderVars(); renderSetup(); renderTree(); renderHist(); renderNav(); renderDashboard(); renderOpts(); buttons(); }
 
   /* ---------------- điều hướng (hash route) ---------------- */
   const ROUTES = ['dashboard', 'collections', 'environments', 'runner', 'history', 'reports'];
@@ -283,7 +283,7 @@
   }
   $('histSearch').oninput = renderHist; $('histFail').onchange = renderHist;
   document.addEventListener('click', e => { const b = e.target.closest('[data-save]'); if (b) save(b.dataset.save, b); });
-  async function save(id, el) { const r = await busy(el, () => api.post('/api/save', { id })); if (r.error) return toast(r.error, 'error'); toast('Đã lưu vào thư mục ketqua (latest.* cũng được cập nhật).', 'success'); reports = null; }
+  async function save(id, el) { const r = await busy(el, () => api.post('/api/save', { id })); if (r.error) return toast(r.error, 'error'); toast('Đã lưu báo cáo .html và .md vào thư mục ketqua (latest.html / latest.md cũng được cập nhật).', 'success'); reports = null; }
 
   async function loadReports(el) {
     if (!el && reports) return renderReports();
@@ -374,8 +374,95 @@
     const asHtml = asserts.length ? `<ul class="asserts">${asserts.map(a => `<li class="assert ${a.skipped ? 'is-skip' : a.ok ? 'is-ok' : 'is-bad'}">
         <span class="assert__mark">${a.skipped ? '–' : a.ok ? icon('check') : icon('x')}</span><span class="u-wrap">${esc(a.name)}${a.err ? `<div class="assert__err">${esc(a.err)}</div>` : ''}<div class="u-muted u-xs">${esc(a.step)}</div></span></li>`).join('')}</ul>`
       : empty('Case này không có assertion.', 'check');
-    d.set(tabs([{ id: 'ov', label: 'Tổng quan', html: overview }, { id: 'rq', label: 'Request / Response', count: reqs.length, html: reqHtml }, { id: 'as', label: 'Assertion', count: asserts.length, html: asHtml }], 'case'));
+    const ovr = await api.get('/api/overrides');
+    const editable = reqs.filter(q => q.path);
+    d.set(tabs([{ id: 'ov', label: 'Tổng quan', html: overview }, { id: 'rq', label: 'Request / Response', count: reqs.length, html: reqHtml }, { id: 'as', label: 'Assertion', count: asserts.length, html: asHtml },
+      { id: 'ed', label: 'Sửa kiểm tra', html: '<div id="ovBox"></div>' }], 'case'));
     initTabs(d.el);
+    if (ovr.error) { d.el.querySelector('#ovBox').innerHTML = alert('error', esc(ovr.error), 'alert'); return; }
+    initOverrideEditor(d.el.querySelector('#ovBox'), editable, ovr);
+  }
+
+  /* ---------------- sửa kiểm tra bằng form (không viết code) ---------------- */
+  // các trường trong response JSON lần chạy gần nhất -> gợi ý cho ô "Trường"
+  function jsonFields(text) {
+    let j; try { j = JSON.parse(text); } catch (e) { return []; }
+    const out = [];
+    (function walk(v, p, d) {
+      if (out.length > 300 || d > 6) return;
+      if (p) out.push({ path: p, value: v === null ? 'null' : typeof v === 'object' ? (Array.isArray(v) ? '[' + v.length + ' phần tử]' : '{…}') : String(v) });
+      if (v && typeof v === 'object') { if (Array.isArray(v)) { if (v.length) walk(v[0], p + '[0]', d + 1); } else Object.keys(v).forEach(k => walk(v[k], p ? p + '.' + k : k, d + 1)); }
+    })(j, '', 0);
+    return out;
+  }
+  function initOverrideEditor(box, reqs, ovr) {
+    const KINDS = ovr.kinds, NOV = ovr.noValue, TAG = ovr.offTag; let map = ovr.map || {};
+    if (!reqs.length) { box.innerHTML = empty('Chạy case này một lần để tool biết các kiểm tra của nó, rồi mới sửa được.', 'check'); return; }
+    const baseName = n => String(n).endsWith(TAG) ? String(n).slice(0, -TAG.length) : String(n);
+    const label = c => (c.kind === 'field' ? c.path : c.kind === 'header' ? 'header ' + c.path : KINDS[c.kind].label) + ' ' + c.op + (NOV.includes(c.op) ? '' : ' ' + c.value);
+    const draw = () => {
+      box.innerHTML = `<p class="u-muted u-sm">Tắt kiểm tra sai hoặc thêm kiểm tra mới bằng cách chọn và điền, không cần viết code. Phần sửa lưu riêng trên máy (<code>runner/sua-kiem-tra.json</code>), file collection giữ nguyên. <b>Chạy lại folder để áp dụng.</b></p>` +
+        reqs.map((q, i) => {
+          const o = map[q.path] || { off: [], add: [] }, fields = jsonFields(q.resBody || '');
+          const own = [...new Set((q.asserts || []).map(a => baseName(a.name)).filter(n => !/^\[Sửa\] /.test(n) && n !== 'Gửi request'))];
+          const kindOpts = Object.entries(KINDS).map(([k, v]) => `<option value="${esc(k)}">${esc(v.label)}</option>`).join('');
+          return `<section class="ov" data-i="${i}"><h3 class="ov__title">${method(q.method)} ${esc(q.name)}</h3>
+            <div class="ov__h u-xs u-muted">Kiểm tra trong collection (bỏ tick = tắt)</div>
+            ${own.length ? own.map(n => `<label class="check u-sm ov__row"><input type="checkbox" data-off="${esc(n)}" ${o.off.includes(n) ? '' : 'checked'}> <span class="u-wrap ${o.off.includes(n) ? 'u-muted ov__offname' : ''}">${esc(n)}</span></label>`).join('') : '<div class="u-muted u-sm">(không có)</div>'}
+            ${o.off.filter(n => !own.includes(n)).map(n => `<label class="check u-sm ov__row"><input type="checkbox" data-off="${esc(n)}"> <span class="u-wrap u-muted ov__offname">${esc(n)} (không thấy ở lần chạy này)</span></label>`).join('')}
+            <div class="ov__h u-xs u-muted">Kiểm tra thêm</div>
+            ${o.add.length ? o.add.map((c, j) => `<div class="ov__row u-sm"><span class="u-grow u-wrap">✚ ${esc(label(c))}</span><button type="button" class="btn btn--sm btn--ghost" data-del="${j}" title="Xoá kiểm tra này">Xoá</button></div>`).join('') : '<div class="u-muted u-sm">(chưa có)</div>'}
+            <div class="ov__form">
+              <select class="input input--sm" data-f="kind" aria-label="Loại kiểm tra">${kindOpts}</select>
+              <input class="input input--sm" data-f="path" list="ovf${i}" placeholder="Tên trường, vd data.id" aria-label="Trường">
+              <datalist id="ovf${i}">${fields.map(f => `<option value="${esc(f.path)}">${esc(f.value.slice(0, 60))}</option>`).join('')}</datalist>
+              <select class="input input--sm" data-f="op" aria-label="Phép so sánh"></select>
+              <input class="input input--sm" data-f="value" placeholder="Giá trị mong muốn" aria-label="Giá trị">
+              <button type="button" class="btn btn--sm btn--primary" data-add>Thêm</button>
+            </div>
+            <div class="u-xs u-muted" data-hint></div></section>`;
+        }).join('');
+      box.querySelectorAll('.ov').forEach(sec => syncForm(sec));
+    };
+    const syncForm = sec => {
+      const f = n => sec.querySelector(`[data-f="${n}"]`), k = f('kind').value, q = reqs[sec.dataset.i];
+      const cur = f('op').value; f('op').innerHTML = KINDS[k].ops.map(o => `<option>${esc(o)}</option>`).join(''); if (KINDS[k].ops.includes(cur)) f('op').value = cur;
+      f('path').hidden = !(k === 'field' || k === 'header'); f('path').placeholder = k === 'header' ? 'Tên header, vd Content-Type' : 'Tên trường, vd data.id';
+      if (k === 'header') f('path').removeAttribute('list'); else f('path').setAttribute('list', 'ovf' + sec.dataset.i);
+      f('value').hidden = NOV.includes(f('op').value);
+      f('value').placeholder = k === 'status' ? 'vd 200 hoặc 200,201' : k === 'time' ? 'vd 3000' : 'Giá trị mong muốn';
+      let hint = '';
+      if (k === 'field' && f('path').value) { const x = jsonFields(q.resBody || '').find(y => y.path === f('path').value.trim()); hint = x ? 'Lần chạy vừa rồi: ' + f('path').value.trim() + ' = ' + x.value : 'Không thấy trường này trong response lần chạy vừa rồi.'; }
+      if (k === 'status') hint = 'Lần chạy vừa rồi: HTTP ' + (q.code == null ? '-' : q.code);
+      if (k === 'time') hint = 'Lần chạy vừa rồi: ' + (q.ms == null ? '-' : q.ms + ' ms');
+      sec.querySelector('[data-hint]').textContent = hint;
+    };
+    const save = async (key, o, okMsg) => {
+      const r = await api.post('/api/overrides', { key, off: o.off, add: o.add });
+      if (r.error) { toast(r.error, 'error'); return false; }
+      map = r.map; draw(); toast(okMsg + ' Chạy lại folder để áp dụng.', 'success'); return true;
+    };
+    box.addEventListener('change', e => {
+      const sec = e.target.closest('.ov'); if (!sec) return; const q = reqs[sec.dataset.i];
+      if (e.target.dataset.off !== undefined) {
+        const o = JSON.parse(JSON.stringify(map[q.path] || { off: [], add: [] })), n = e.target.dataset.off;
+        o.off = e.target.checked ? o.off.filter(x => x !== n) : o.off.concat(n);
+        save(q.path, o, e.target.checked ? 'Đã bật lại kiểm tra.' : 'Đã tắt kiểm tra.');
+      } else if (e.target.dataset.f) syncForm(sec);
+    });
+    box.addEventListener('input', e => { const sec = e.target.closest('.ov'); if (sec && e.target.dataset.f === 'path') syncForm(sec); });
+    box.addEventListener('click', e => {
+      const sec = e.target.closest('.ov'); if (!sec) return; const q = reqs[sec.dataset.i];
+      const o = JSON.parse(JSON.stringify(map[q.path] || { off: [], add: [] }));
+      const del = e.target.closest('[data-del]');
+      if (del) { o.add.splice(Number(del.dataset.del), 1); save(q.path, o, 'Đã xoá kiểm tra.'); return; }
+      if (e.target.closest('[data-add]')) {
+        const f = n => sec.querySelector(`[data-f="${n}"]`);
+        const c = { kind: f('kind').value, path: f('path').hidden ? '' : f('path').value.trim(), op: f('op').value, value: f('value').hidden ? '' : f('value').value.trim() };
+        o.add.push(c); save(q.path, o, 'Đã thêm kiểm tra.');
+      }
+    });
+    draw();
   }
 
   /* ---------------- log trực tiếp ---------------- */
@@ -445,7 +532,51 @@
     const sel = selected();
     if (!sel.length) { go('runner'); return toast('Chọn ít nhất 1 folder rồi bấm Run.', 'error'); }
     filter = 'all'; folderFilter = ''; go('runner');
-    busy(e.currentTarget, () => api.post('/api/run', { folders: sel, concurrency: $('conc').value })).then(r => r && r.error && toast(r.error, 'error'));
+    busy(e.currentTarget, () => api.post('/api/run', { folders: sel, concurrency: $('conc').value, options: runOptions() })).then(r => r && r.error && toast(r.error, 'error'));
+  };
+
+  /* ---------------- tuỳ chọn chạy (giống Collection Runner của Postman + giữ biến giữa folder) ---------------- */
+  const OPT_KEY = 'newman-runner-opts';
+  const OPT_IDS = { keepVars: 'optKeep', bail: 'optBail', iterations: 'optIter', dataFile: 'optData', delay: 'optDelay', timeoutSec: 'optTimeout' };
+  function runOptions() {
+    const o = { keepVars: $('optKeep').checked, bail: $('optBail').checked, iterations: Number($('optIter').value) || 1, dataFile: $('optData').value,
+      delay: Number($('optDelay').value) || 0, timeout: (Number($('optTimeout').value) || 120) * 1000 };
+    return o;
+  }
+  function saveOpts() {
+    const v = {}; for (const [k, id] of Object.entries(OPT_IDS)) { const el = $(id); v[k] = el.type === 'checkbox' ? el.checked : el.value; }
+    try { localStorage.setItem(OPT_KEY, JSON.stringify(v)); } catch (e) {}
+    optSummary();
+  }
+  function loadOpts() {
+    let v = {}; try { v = JSON.parse(localStorage.getItem(OPT_KEY) || '{}'); } catch (e) {}
+    for (const [k, id] of Object.entries(OPT_IDS)) { if (v[k] === undefined || k === 'dataFile') continue; const el = $(id); if (el.type === 'checkbox') el.checked = !!v[k]; else el.value = v[k]; }
+    $('optData').dataset.want = v.dataFile || '';
+  }
+  function optSummary() {
+    const o = runOptions(), d = (S && S.dataFiles || []).find(x => x.name === o.dataFile), a = [];
+    if (o.keepVars) a.push('giữ biến'); if (o.iterations > 1) a.push(o.iterations + ' vòng'); if (d) a.push(d.name + ' (' + d.rows + ' dòng)');
+    if (o.delay) a.push('nghỉ ' + o.delay + ' ms'); if (o.bail) a.push('dừng ở lỗi đầu'); if (o.timeout !== 120000) a.push('chờ ' + o.timeout / 1000 + ' giây');
+    $('optSum').textContent = a.length ? '· ' + a.join(', ') : '';
+    $('conc').disabled = o.keepVars; $('conc').title = o.keepVars ? 'Đang bật "Giữ biến giữa các folder" nên chạy lần lượt' : 'Số folder chạy song song';
+    $('dataInfo').textContent = d ? (d.error ? 'Lỗi: ' + d.error : d.rows + ' dòng → ' + d.rows + ' vòng chạy. Biến: ' + d.columns.map(c => '{{' + c + '}}').join(', ')) : '';
+  }
+  function renderOpts() {
+    if (!S) return;
+    const sel = $('optData'), want = sel.value || sel.dataset.want || '';
+    sel.innerHTML = '<option value="">Không dùng</option>' + (S.dataFiles || []).map(d => `<option value="${esc(d.name)}">${esc(d.name)}${d.error ? ' (lỗi)' : ' – ' + d.rows + ' dòng'}</option>`).join('');
+    if ((S.dataFiles || []).some(d => d.name === want)) sel.value = want;
+    optSummary();
+  }
+  loadOpts();
+  Object.values(OPT_IDS).forEach(id => $(id).addEventListener('change', saveOpts));
+  $('btnData').onclick = () => $('fileData').click();
+  $('fileData').onchange = async () => {
+    const f = $('fileData').files[0]; $('fileData').value = ''; if (!f) return;
+    const r = await busy($('btnData'), async () => api.post('/api/data', { name: f.name, content: await f.text() }));
+    if (r.error) return toast(r.error, 'error');
+    S.dataFiles = r.dataFiles; $('optData').dataset.want = r.name; $('optData').value = ''; renderOpts(); $('optData').value = r.name; saveOpts();
+    toast(`Đã nạp ${r.name}: ${r.rows} dòng (mỗi dòng 1 vòng chạy).`, 'success');
   };
   $('btnStop').onclick = e => busy(e.currentTarget, () => api.post('/api/stop'));
   $('btnSave').onclick = e => job && save(job.id, e.currentTarget);
