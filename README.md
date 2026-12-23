@@ -16,6 +16,36 @@ Tool dành cho **team test**: chạy collection Postman bằng **Newman** qua gi
 
 > ⚠️ **Repo nên để Private.** Repo không chứa collection / environment, nhưng tài liệu và mặc định trỏ tới server nội bộ của công ty.
 
+## Test UI Web theo Key (không cần viết code)
+
+Menu trái → nhóm **Test UI Web**. Cần Node.js 18 trở lên và Edge hoặc Chrome có sẵn trên máy.
+
+**Thử ngay trong 1 phút:** Kịch bản UI → **Nạp bộ mẫu để thử** → Chạy UI → **Tất cả** → **Chạy**. Bộ mẫu chạy trên trang demo có sẵn trong tool, không cần VPN.
+
+**Test web của bạn:**
+1. **Biến UI**: điền `baseUrl`, tài khoản, mật khẩu (tick **Ẩn**), bấm **Lưu biến**.
+2. **Kho Key** → **Mở web để bắt phần tử** → vào đúng màn hình → lấy key theo 1 trong 2 cách:
+   - **Cả màn hình (Alt+K):** viền xanh là phần tử đã có key, viền cam là chưa có. Xem lại danh sách, sửa tên nếu cần rồi bấm **Lưu ... key**. Bấm Alt+K lần nữa để tắt. Danh sách nhiều mục giống nhau (sản phẩm, nhóm hàng, bàn, lựa chọn, dòng trong bảng) chỉ tính là 1 key `..._theo_ten`: ở bước **Bấm**, điền tên cần chọn vào ô Giá trị. Kho Key có key trùng hoặc key chỉ chọn được 1 mục thì trang **Kho Key** hiện bảng dọn: gộp, bỏ trùng, xoá; kịch bản đang dùng được chuyển theo.
+   - **Từng phần tử (Alt+X):** bấm vào nút, ô hoặc chữ cần lấy → bảng **Lưu key** hiện ở góc phải trang web → bấm **Lưu key**.
+
+   Trùng tên key thì tool chặn, trùng phần tử đã có key (kể cả khi cách tìm khác nhau) thì tool báo key cũ và chỉ lưu thêm khi bấm **Vẫn lưu**. Chỉ bắt được trong cửa sổ trình duyệt do tool mở, không phải trình duyệt bạn đang dùng hằng ngày.
+3. **Kịch bản UI** → **Sinh từ test API** (xem bên dưới), hoặc **Tạo kịch bản** rồi tự ghép: mỗi bước chọn Hành động, Key, Giá trị → **Lưu & chạy thử**.
+4. **Chạy UI** → tick kịch bản → **Chạy** → bấm vào dòng FAIL để xem bước lỗi và ảnh màn hình → **Lưu kết quả** (HTML + MD trong `ketqua/`).
+
+**Sinh kịch bản từ test API:** chạy collection API xong, bấm **Sinh kịch bản UI** cạnh nút Lưu kết quả (hoặc **Sinh từ test API** ở trang Kịch bản UI). Tool đọc các case bán hàng đã PASS, ghép thành luồng làm được trên web: bán liên tục, bán kết hợp sản phẩm, thiếu tồn, đủ tồn rồi hết hàng, lưu tạm rồi thanh toán / huỷ / sửa, giảm giá, ghi nợ, khách đưa thừa... Case chỉ khác ở phần kỹ thuật của request (token, uniqueKey, id sai...) được bỏ qua và ghi rõ lý do.
+- Bảng **Phần tử cần dùng** cho biết còn thiếu key nào. Tool tự ghép với key có sẵn theo tên và mô tả, ghép sai thì chọn lại.
+- Chữ thông báo lấy từ API (`tbBanThanhCong`, `tbVuotTon`, `tbLuuTam`, `tbHuyDon` ở Biến UI). Web hiện chữ khác thì sửa biến, không phải sửa từng kịch bản.
+- API tạo sản phẩm mới sau mỗi lần chạy thì sinh lại để lấy tên và tồn mới. Kịch bản bạn đã sửa tay được giữ nguyên.
+
+**Case FAIL tự lưu**, không cần bấm: `ketqua/loi-ui/<thời gian>_<tên>/` có `loi.html`, `loi.md` và ảnh màn hình lúc lỗi, kèm các API bị lỗi trong lúc chạy. `ketqua/loi-ui/tong-hop-loi.html` gộp lỗi của mọi lần chạy (nút **Tổng hợp case lỗi** ở Chạy UI). Tắt ở Cài đặt chạy.
+
+- **Dùng lại:** 1 key dùng cho mọi kịch bản. Web đổi giao diện thì sửa key một chỗ. Key có thể có cách tìm dự phòng và chứa biến, vd nút có tên `{{tenMon}}`.
+- **Kịch bản con:** viết Đăng nhập một lần, tick "Kịch bản con", nơi khác dùng hành động **Gọi kịch bản con**. Chọn thêm Key thì bước này được bỏ qua khi key đó đang hiện sẵn.
+- **Chia sẻ:** nút **Xuất / Nhập bộ test** (không kèm biến đã tick Ẩn). Mật khẩu gõ thẳng vào ô Giá trị thì vẫn nằm trong file, vì vậy hãy dùng biến.
+- **Dòng lệnh / CI:** `node run_ui.js --all`, `--id "TC_UI_001"`, `--nhom "Bán hàng"`, `--tag smoke`; mã thoát 1 khi có FAIL.
+- **Chưa hỗ trợ:** phần tử nằm trong iframe, kéo thả, kiểm tra nội dung phiếu in.
+- **Test của chính tool:** `npm test` (kiểm tra code + test phần API + test phần UI). Chạy riêng: `npm run kiem-tra`, `npm run test:api`, `npm run test:ui`.
+
 ## Yêu cầu
 - **Node.js 16 trở lên** (khuyên dùng bản LTS): https://nodejs.org – kiểm tra bằng `node -v`
 - Mạng nội bộ / **VPN công ty** để gọi được `10.100.140.9` (BE 8082 và Query Studio 8261)
@@ -37,6 +67,8 @@ Lần đầu tool tự cài thư viện (`npm ci`, khoảng 1 phút), rồi mở
 **0. Chuẩn bị** – Node.js 18 trở lên; clone repo; trong Postman bấm "…" → **Export** → v2.1 để xuất **collection** và **environment** của bạn (2 file `.json`).
 
 **1. Mở tool** – Windows: bấm đúp `runner\chay_test.bat` · macOS/Linux: `./chay_test.sh`. Lần đầu tool tự cài thư viện (khoảng 1 phút), rồi mở **http://localhost:8765** (cổng bận thì 8766, 8767…). Giữ cửa sổ dòng lệnh mở trong lúc dùng (đóng = tắt tool).
+
+**Cập nhật tool** – khi có bản mới (chép file mới vào hoặc `git pull`), bấm nút **Cập nhật tool** ở cuối menu trái, không cần mở lại `chay_test.bat`. Nút đổi sang màu xanh khi có bản mới. Bản mới bị lỗi thì tool giữ bản đang chạy và báo lý do.
 
 **2. Import file** (menu trái → **Collections**) – kéo thả cả 2 file `.json` vào ô "Kéo thả file vào đây" hoặc bấm **Import collection**. Kiểm tra collection / environment đang chọn trên thanh trên cùng.
 
@@ -104,10 +136,15 @@ Mã thoát `1` khi có case FAIL (dùng được cho CI chạy trong mạng nộ
 ├── ketqua/                        báo cáo (không commit)
 └── runner/                        công cụ chạy test
     ├── server.js  ui.html         giao diện web
+    ├── cap_nhat.js                nút "Cập nhật tool": nạp mã mới, cài thư viện thiếu, tự mở lại
     ├── lib.js                     chạy Newman, gom kết quả, xuất báo cáo
     ├── run_folder.js              chạy dòng lệnh
+    ├── run_ui.js                  chạy kịch bản UI bằng dòng lệnh
+    ├── uitest/                    Test UI Web: store (lưu key / kịch bản), engine (Playwright), picker + overlay (bắt phần tử), report (báo cáo, tự lưu case lỗi), tu_api (sinh kịch bản từ test API), routes, demo, mau
+    ├── test/                      test tự động của tool: api.test.js, uitest.test.js (npm test); mau/ là báo cáo mẫu để so
     ├── .inputs.example.json       mẫu giá trị nhập riêng (bản thật .inputs.json không commit)
     ├── check_secrets.js           quét mật khẩu / token trước khi commit
+    ├── kiem_tra_code.js           kiểm tra code theo bộ rule phát triển (npm run kiem-tra)
     └── chay_test.bat / .sh        mở giao diện
 ```
 

@@ -1,0 +1,113 @@
+<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>Kết quả chạy: TAO+SUA</title><style>
+body{font:14px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;margin:24px;color:#1f2328;background:#f6f8fa}
+h1{font-size:20px;margin:0 0 4px}h2{font-size:16px;margin:24px 0 8px}.muted{color:#656d76;font-weight:normal}
+.meta{margin-bottom:12px}.cards{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
+.card{background:#fff;border:1px solid #d0d7de;border-radius:8px;padding:10px 16px;cursor:pointer;min-width:90px}.card b{font-size:22px;display:block}
+.card.on{outline:2px solid #0969da}.tools{margin:8px 0 16px;display:flex;gap:8px;flex-wrap:wrap}input{padding:6px 10px;border:1px solid #d0d7de;border-radius:6px;width:320px}
+button{padding:6px 10px;border:1px solid #d0d7de;border-radius:6px;background:#fff;cursor:pointer}
+details.case,details.box{background:#fff;border:1px solid #d0d7de;border-radius:8px;margin:6px 0;padding:6px 12px}
+details.case>summary,details.box>summary{cursor:pointer;padding:2px 0}.badge{color:#fff;border-radius:4px;padding:1px 6px;font-size:12px;font-weight:600}
+.st-fail{border-left:4px solid #cf222e}.errs{background:#ffebe9;border-radius:6px;padding:6px 10px;margin:6px 0;color:#82071e;white-space:pre-wrap}
+.step{border-top:1px dashed #d0d7de;margin-top:8px;padding-top:6px}.sh code{background:#eaeef2;border-radius:4px;padding:0 4px}
+ul.as{margin:4px 0;padding-left:18px;list-style:none}li.ok{color:#1a7f37}li.ko{color:#cf222e}li.sk{color:#6e7781}.em{color:#82071e;margin-left:16px;white-space:pre-wrap}
+pre{background:#f6f8fa;border:1px solid #d0d7de;border-radius:6px;padding:8px;overflow:auto;max-height:360px;font-size:12px}
+.url{font-size:12px;word-break:break-all}.slow{color:#bc4c00;font-weight:600}.cmp{background:#fff;border:1px solid #d0d7de;border-radius:8px;padding:8px 12px;margin:8px 0}
+table.ea{width:100%;border-collapse:collapse;margin:8px 0;table-layout:fixed}table.ea th{background:#f6f8fa;text-align:left;font-size:12px;color:#656d76;padding:5px 8px;border:1px solid #d0d7de}
+table.ea td{padding:6px 8px;border:1px solid #d0d7de;vertical-align:top;white-space:pre-wrap;word-break:break-word}table.ea td.bad{background:#fff5f5;color:#82071e}.cfail{color:#cf222e}.hide{display:none}
+</style></head><body>
+<h1>Kết quả chạy: TAO+SUA</h1>
+<div class="meta muted">Chạy lúc LUC → LUC (TG) · Collection: mau.postman_collection.json · Environment: gia.postman_environment.json · giữ biến giữa các folder</div>
+
+<div class="cards">
+<div class="card on" data-f="all"><b>7</b>Tổng case</div>
+<div class="card" data-f="pass"><b style="color:#1a7f37">2</b>PASS</div>
+<div class="card" data-f="fail"><b style="color:#cf222e">2</b>FAIL</div>
+
+<div class="card" data-f="skip"><b style="color:#6e7781">1</b>BỎ QUA</div>
+<div class="card" data-f="probe"><b style="color:#9a6700">1</b>THĂM DÒ</div>
+</div>
+<details class="box"><summary><b>Request chậm nhất</b> <span class="muted">(TB TG / request · 0 request ≥ TG)</span></summary><table class="ea"><tr><th style="width:110px">Thời gian</th><th>Case</th><th>Request</th><th style="width:60px">HTTP</th></tr><tr><td class="">TG</td><td>S01</td><td>GET S01 dùng đơn folder trước</td><td>200</td></tr>
+<tr><td class="">TG</td><td>T01</td><td>GET T01_GET xem lại đơn</td><td>200</td></tr>
+<tr><td class="">TG</td><td>T01</td><td>POST T01 tạo đơn</td><td>200</td></tr>
+<tr><td class="">TG</td><td>T02</td><td>POST T02 số lượng 0</td><td>400</td></tr>
+<tr><td class="">TG</td><td>T04</td><td>GET T04 thăm dò</td><td>404</td></tr>
+<tr><td class="">TG</td><td>T05</td><td>GET T05 không có test</td><td>404</td></tr>
+</table></details>
+<div class="tools"><input id="q" placeholder="Tìm theo mã case, tên, nội dung lỗi..."><button type="button" id="ex">Mở hết</button><button type="button" id="co">Thu gọn hết</button></div>
+<section class="folder"><h2>TAO Tạo đơn <span class="muted">(6 case, <b class="cfail">2 FAIL</b> · TG)</span></h2><details class="case st-pass" data-st="pass" data-tr="" ><summary><span class="badge" style="background:#1a7f37">PASS</span> <b>T01</b> tạo đơn <span class="muted">· TG</span></summary><table class="ea"><tr><th>Kết quả mong muốn</th><th>Kết quả hiện tại</th></tr><tr><td>tạo được đơn</td><td class="">HTTP 200 · đơn id ID (DHn)</td></tr></table><div class="step"><div class="sh"><code>POST</code> T01 tạo đơn <span class="muted">→ HTTP 200 · <span class="">TG</span></span></div><ul class="as"><li class="ok">✔ [T01] tạo được đơn: HTTP 200</li></ul><details><summary>Mô tả / kỳ vọng</summary><pre>Kỳ vọng: tạo được đơn</pre></details><details><summary>Request body</summary><pre>{
+  &quot;soLuong&quot;: 2
+}</pre></details><details><summary>Response body</summary><pre>{
+  &quot;data&quot;: {
+    &quot;id&quot;: ID,
+    &quot;code&quot;: &quot;DHn&quot;,
+    &quot;soLuong&quot;: 2
+  }
+}</pre></details><details class="cu"><summary>cURL</summary><button type="button" class="cp">Copy cURL</button> <span class="muted">thay &lt;TOKEN&gt; bằng token thật</span><pre>curl --location --request POST 'http://MAY_CHU/don?khoa=bi-mat' \
+  --header 'Authorization: Bearer &lt;TOKEN&gt;' \
+  --header 'Content-Type: application/json' \
+  --header 'Accept: */*' \
+  --data-raw '{&quot;soLuong&quot;:2}'</pre></details><div class="muted url">http://MAY_CHU/don?khoa=bi-mat</div></div><div class="step"><div class="sh"><code>GET</code> T01_GET xem lại đơn <span class="muted">→ HTTP 200 · <span class="">TG</span></span></div><ul class="as"><li class="ok">✔ [T01] xem được đơn: HTTP 200</li></ul><details><summary>Response body</summary><pre>{
+  &quot;data&quot;: {
+    &quot;id&quot;: ID,
+    &quot;trangThai&quot;: &quot;MOI&quot;,
+    &quot;ds&quot;: [
+      1,
+      2
+    ]
+  }
+}</pre></details><details class="cu"><summary>cURL</summary><button type="button" class="cp">Copy cURL</button> <span class="muted">thay &lt;TOKEN&gt; bằng token thật</span><pre>curl --location --request GET 'http://MAY_CHU/don/ID' \
+  --header 'Authorization: Bearer &lt;TOKEN&gt;' \
+  --header 'Content-Type: application/json' \
+  --header 'Accept: */*'</pre></details><div class="muted url">http://MAY_CHU/don/ID</div></div></details><details class="case st-fail" data-st="fail" data-tr="" open><summary><span class="badge" style="background:#cf222e">FAIL</span> <b>T02</b> số lượng 0 <span class="muted">· TG</span></summary><table class="ea"><tr><th>Kết quả mong muốn</th><th>Kết quả hiện tại</th></tr><tr><td>HTTP 200</td><td class="bad">HTTP 400 · mã SO_LUONG_SAI · Số lượng phải lớn hơn 0</td></tr></table><div class="errs"><b>Lý do FAIL:</b><div>✖ [T02] cho tạo số lượng 0: HTTP 200 | expected response to have status code 200 but got 400</div></div><div class="step"><div class="sh"><code>POST</code> T02 số lượng 0 <span class="muted">→ HTTP 400 · <span class="">TG</span></span></div><ul class="as"><li class="ko">✖ [T02] cho tạo số lượng 0: HTTP 200<div class="em">expected response to have status code 200 but got 400</div></li></ul><details><summary>Request body</summary><pre>{
+  &quot;soLuong&quot;: 0
+}</pre></details><details><summary>Response body</summary><pre>{
+  &quot;message&quot;: [
+    {
+      &quot;code&quot;: &quot;SO_LUONG_SAI&quot;,
+      &quot;message&quot;: &quot;Số lượng phải lớn hơn 0&quot;
+    }
+  ]
+}</pre></details><details class="cu"><summary>cURL</summary><button type="button" class="cp">Copy cURL</button> <span class="muted">thay &lt;TOKEN&gt; bằng token thật</span><pre>curl --location --request POST 'http://MAY_CHU/don' \
+  --header 'Authorization: Bearer &lt;TOKEN&gt;' \
+  --header 'Content-Type: application/json' \
+  --header 'Accept: */*' \
+  --data-raw '{&quot;soLuong&quot;:0}'</pre></details><div class="muted url">http://MAY_CHU/don</div></div></details><details class="case st-probe" data-st="probe" data-tr="" ><summary><span class="badge" style="background:#9a6700">THĂM DÒ</span> <b>T04</b> thăm dò <span class="muted">· TG</span></summary><table class="ea"><tr><th>Kết quả mong muốn</th><th>Kết quả hiện tại</th></tr><tr><td>THĂM DÒ: chỉ ghi nhận hành vi BE</td><td class="">HTTP 404 · Không có đơn</td></tr></table><div class="step"><div class="sh"><code>GET</code> T04 thăm dò <span class="muted">→ HTTP 404 · <span class="">TG</span></span></div><ul class="as"><li class="ok">✔ [THĂM DÒ] đơn không có: HTTP 404</li></ul><details><summary>Response body</summary><pre>{
+  &quot;reason&quot;: &quot;Không có đơn&quot;
+}</pre></details><details class="cu"><summary>cURL</summary><button type="button" class="cp">Copy cURL</button> <span class="muted">thay &lt;TOKEN&gt; bằng token thật</span><pre>curl --location --request GET 'http://MAY_CHU/don/1' \
+  --header 'Authorization: Bearer &lt;TOKEN&gt;' \
+  --header 'Content-Type: application/json' \
+  --header 'Accept: */*'</pre></details><div class="muted url">http://MAY_CHU/don/1</div></div></details><details class="case st-no-test" data-st="no-test" data-tr="" ><summary><span class="badge" style="background:#6e7781">KHÔNG TEST</span> <b>T05</b> không có test <span class="muted">· TG</span></summary><table class="ea"><tr><th>Kết quả mong muốn</th><th>Kết quả hiện tại</th></tr><tr><td>(không ghi kỳ vọng)</td><td class="">HTTP 404 · Không có đơn</td></tr></table><div class="step"><div class="sh"><code>GET</code> T05 không có test <span class="muted">→ HTTP 404 · <span class="">TG</span></span></div><ul class="as"></ul><details><summary>Response body</summary><pre>{
+  &quot;reason&quot;: &quot;Không có đơn&quot;
+}</pre></details><details class="cu"><summary>cURL</summary><button type="button" class="cp">Copy cURL</button> <span class="muted">thay &lt;TOKEN&gt; bằng token thật</span><pre>curl --location --request GET 'http://MAY_CHU/don/1' \
+  --header 'Authorization: Bearer &lt;TOKEN&gt;' \
+  --header 'Content-Type: application/json' \
+  --header 'Accept: */*'</pre></details><div class="muted url">http://MAY_CHU/don/1</div></div></details><details class="case st-fail" data-st="fail" data-tr="" open><summary><span class="badge" style="background:#cf222e">FAIL</span> <b>T06</b> mất kết nối <span class="muted">· TG</span></summary><table class="ea"><tr><th>Kết quả mong muốn</th><th>Kết quả hiện tại</th></tr><tr><td>có phản hồi</td><td class="bad">Không gửi được request: MAT_KET_NOI</td></tr></table><div class="errs"><b>Lý do FAIL:</b><div>✖ Không gửi được request T06 mất kết nối: MAT_KET_NOI</div></div><div class="step"><div class="sh"><code>GET</code> T06 mất kết nối <span class="muted">→ HTTP  · <span class=""></span></span></div><div class="errs">✖ Lỗi gửi request: MAT_KET_NOI</div><ul class="as"><li class="ok">✔ [T06] có phản hồi</li></ul><details class="cu"><summary>cURL</summary><button type="button" class="cp">Copy cURL</button> <span class="muted">thay &lt;TOKEN&gt; bằng token thật</span><pre>curl --location --request GET 'http://MAY_CHU/chet' \
+  --header 'Authorization: Bearer &lt;TOKEN&gt;' \
+  --header 'Content-Type: application/json' \
+  --header 'Accept: */*'</pre></details><div class="muted url">http://MAY_CHU/chet</div></div></details><details class="case st-skip" data-st="skip" data-tr="" ><summary><span class="badge" style="background:#6e7781">BỎ QUA</span> <b>T03</b> bỏ qua <span class="muted">· TG</span></summary><table class="ea"><tr><th>Kết quả mong muốn</th><th>Kết quả hiện tại</th></tr><tr><td>(không ghi kỳ vọng)</td><td class="">Không chạy – BỎ QUA: thiếu dữ liệu</td></tr></table><div class="step"><div class="sh"><code></code> T03 bỏ qua <span class="muted">→ HTTP  · <span class=""></span></span></div><ul class="as"><li class="ok">✔ [T03] BỎ QUA: thiếu dữ liệu</li></ul><div class="muted url"></div></div></details></section><section class="folder"><h2>SUA Sửa đơn / CON Nhóm con <span class="muted">(1 case · TG)</span></h2><details class="case st-pass" data-st="pass" data-tr="" ><summary><span class="badge" style="background:#1a7f37">PASS</span> <b>S01</b> dùng đơn folder trước <span class="muted">· TG</span></summary><table class="ea"><tr><th>Kết quả mong muốn</th><th>Kết quả hiện tại</th></tr><tr><td>HTTP 200</td><td class="">HTTP 200 · đơn id ID</td></tr></table><div class="step"><div class="sh"><code>GET</code> S01 dùng đơn folder trước <span class="muted">→ HTTP 200 · <span class="">TG</span></span></div><ul class="as"><li class="ok">✔ [S01] thấy đơn của folder trước: HTTP 200</li></ul><details><summary>Response body</summary><pre>{
+  &quot;data&quot;: {
+    &quot;id&quot;: ID,
+    &quot;trangThai&quot;: &quot;MOI&quot;,
+    &quot;ds&quot;: [
+      1,
+      2
+    ]
+  }
+}</pre></details><details class="cu"><summary>cURL</summary><button type="button" class="cp">Copy cURL</button> <span class="muted">thay &lt;TOKEN&gt; bằng token thật</span><pre>curl --location --request GET 'http://MAY_CHU/don/ID' \
+  --header 'Authorization: Bearer &lt;TOKEN&gt;' \
+  --header 'Content-Type: application/json' \
+  --header 'Accept: */*'</pre></details><div class="muted url">http://MAY_CHU/don/ID</div></div></details></section>
+<script type="application/json" id="rep-data">{"run":{"label":"TAO+SUA","collection":"mau.postman_collection.json","environment":"gia.postman_environment.json","start":"LUC","end":"LUC","totals":{"cases":7,"pass":2,"fail":2,"skip":1,"probe":1,"noTest":1,"requests":7,"assertions":7,"assertionsFailed":1,"avgMs":0,"slow":0}},"cases":[{"key":"TAO Tạo đơn|T01","code":"T01","folder":"TAO Tạo đơn","iter":0,"status":"pass"},{"key":"TAO Tạo đơn|T02","code":"T02","folder":"TAO Tạo đơn","iter":0,"status":"fail"},{"key":"TAO Tạo đơn|T04","code":"T04","folder":"TAO Tạo đơn","iter":0,"status":"probe"},{"key":"TAO Tạo đơn|T05","code":"T05","folder":"TAO Tạo đơn","iter":0,"status":"no-test"},{"key":"TAO Tạo đơn|T06","code":"T06","folder":"TAO Tạo đơn","iter":0,"status":"fail"},{"key":"TAO Tạo đơn|T03","code":"T03","folder":"TAO Tạo đơn","iter":0,"status":"skip"},{"key":"SUA Sửa đơn / CON Nhóm con|S01","code":"S01","folder":"SUA Sửa đơn / CON Nhóm con","iter":0,"status":"pass"}]}</script>
+<script>
+let F='all';const q=document.getElementById('q');
+function apply(){const t=q.value.toLowerCase();document.querySelectorAll('details.case').forEach(d=>{const okF=F==='all'||(F.startsWith('tr:')?d.dataset.tr===F.slice(3):d.dataset.st===F);const okQ=!t||d.textContent.toLowerCase().includes(t);d.classList.toggle('hide',!(okF&&okQ));});
+document.querySelectorAll('section.folder').forEach(s=>s.classList.toggle('hide',!s.querySelector('details.case:not(.hide)')));}
+document.querySelectorAll('.card').forEach(c=>c.onclick=()=>{document.querySelectorAll('.card').forEach(x=>x.classList.remove('on'));c.classList.add('on');F=c.dataset.f;apply();});
+q.oninput=apply;
+document.getElementById('ex').onclick=()=>document.querySelectorAll('details.case:not(.hide)').forEach(d=>d.open=true);
+document.getElementById('co').onclick=()=>document.querySelectorAll('details.case').forEach(d=>d.open=false);
+document.addEventListener('click',e=>{const b=e.target.closest('.cp');if(!b)return;e.preventDefault();const t=b.parentElement.querySelector('pre').textContent;
+const ok=()=>{b.textContent='Đã copy';setTimeout(()=>b.textContent='Copy cURL',1500);};
+const fb=()=>{const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy');ok();}catch(x){}a.remove();};
+if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(t).then(ok,fb);else fb();});
+</script></body></html>

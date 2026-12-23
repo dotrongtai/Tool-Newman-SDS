@@ -10,6 +10,8 @@
 
 **1. Mở tool** – Windows: bấm đúp `runner\chay_test.bat` · macOS/Linux: `./chay_test.sh`. Lần đầu tool tự cài thư viện (khoảng 1 phút), rồi mở **http://localhost:8765** (cổng bận thì 8766, 8767…). Giữ cửa sổ dòng lệnh mở trong lúc dùng (đóng = tắt tool).
 
+**Cập nhật tool** – khi có bản mới (chép file mới vào hoặc `git pull`), bấm nút **Cập nhật tool** ở cuối menu trái, không cần mở lại `chay_test.bat`. Nút đổi sang màu xanh khi có bản mới. Bản mới bị lỗi thì tool giữ bản đang chạy và báo lý do.
+
 **2. Import file** (menu trái → **Collections**) – kéo thả cả 2 file `.json` vào ô "Kéo thả file vào đây" hoặc bấm **Import collection**. Kiểm tra collection / environment đang chọn trên thanh trên cùng.
 
 **3. Điền biến** (menu → **Environments & Biến**) – tool tự liệt kê biến cần điền (tài khoản, mật khẩu, mã công ty…); biến bắt buộc có nhãn **cần nhập**. Bật **chỉ biến cần nhập** cho gọn; ô mật khẩu luôn ẩn, bấm hình con mắt để xem. Muốn nhớ mật khẩu cho lần sau thì tick **Ghi nhớ** (`runner/.secrets.json`, không bao giờ ghi vào file environment). Bấm **Lưu**.
@@ -32,6 +34,9 @@
 - **Sửa kiểm tra (assertion) không cần biết code**: trang Chạy test → bấm vào case → tab **Sửa kiểm tra**. Bỏ tick để tắt một kiểm tra sai; thêm kiểm tra mới bằng cách chọn loại (Mã HTTP, Trường trong response, Nội dung response, Thời gian phản hồi, Header), chọn phép so sánh (=, ≠, chứa, >, <, có, rỗng…) và điền giá trị. Ô "Trường" gợi ý sẵn các trường của response lần chạy trước kèm giá trị. Phần sửa lưu ở `runner/sua-kiem-tra.json` trên máy (không commit), file collection giữ nguyên nên import lại từ Postman không mất. Chạy lại folder để áp dụng; báo cáo ghi kiểm tra đã tắt là "(đã tắt trên tool)", kiểm tra thêm có tiền tố `[Sửa]`. Chạy dòng lệnh cũng dùng phần sửa này.
 - Chạy bằng dòng lệnh: `cd runner` rồi `node run_folder.js --folder "BH_01"` (thêm `--lap 3`, `--du-lieu data.csv`, `--nghi 500`, `--cho 60`, `--dung-khi-loi`).
 - Giao diện co giãn theo cửa sổ và zoom; có dark mode theo máy; màn hẹp thì menu thu vào nút ☰.
+
+## Test UI Web theo Key
+Menu trái → **Kho Key** (bắt nút / ô trên web), **Kịch bản UI** (ghép bước), **Biến UI**, **Chạy UI**. Hướng dẫn từng bước: mục "Test UI Web theo Key" trong [README](../README.md). Báo cáo UI có tên `<thời gian>_UI_<tên>.html/.md`, bản mới nhất `latest-ui.html`. Case UI lỗi tự lưu ở `ketqua\loi-ui`, mở `tong-hop-loi.html` để xem tất cả.
 
 ## Báo cáo
 Mỗi case có bảng **Kết quả mong muốn** (lấy từ dòng "Kỳ vọng:" trong mô tả request, nếu không có thì lấy từ các kiểm tra) và **Kết quả hiện tại** (HTTP, mã lỗi, thông báo BE trả, id đơn, và lỗi ở bước kiểm GET/DB nếu có), kèm lý do FAIL. Bảng trực tiếp trên giao diện cũng có 2 cột này.

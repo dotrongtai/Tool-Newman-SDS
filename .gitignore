@@ -5,6 +5,8 @@ runner/config.json
 runner/du-lieu/
 runner/sua-kiem-tra.json
 *.local.postman_environment.json
+# Test UI Web: kho Key, kịch bản, biến của từng người (chia sẻ bằng Xuất / Nhập bộ test)
+ui-test/
 # collection / environment: mỗi người tự import trên giao diện, không đưa lên repo
 *.postman_collection.json
 *.postman_environment.json

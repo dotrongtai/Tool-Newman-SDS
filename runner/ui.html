@@ -17,17 +17,23 @@
       <span class="brand__text"><span class="brand__name">EasyPOS API Runner</span><span class="brand__by">by DO TRONG TAI dep trai</span></span>
     </a>
     <nav class="nav">
-      <div class="nav__group">Workspace</div>
+      <div class="nav__group">Test API</div>
       <a class="nav__item" href="#/dashboard" data-route="dashboard"><span data-icon="dashboard"></span><span class="nav__label">Tổng quan</span><span class="nav__meta" id="m-dashboard"></span></a>
       <a class="nav__item" href="#/collections" data-route="collections"><span data-icon="folder"></span><span class="nav__label">Collections</span><span class="nav__meta" id="m-collections"></span></a>
       <a class="nav__item" href="#/environments" data-route="environments"><span data-icon="env"></span><span class="nav__label">Environments &amp; Biến</span><span class="nav__meta" id="m-environments"></span></a>
       <a class="nav__item" href="#/runner" data-route="runner"><span data-icon="play"></span><span class="nav__label">Chạy test</span><span class="nav__meta" id="m-runner"></span></a>
+      <div class="nav__group">Test UI Web</div>
+      <a class="nav__item" href="#/ui-keys" data-route="ui-keys"><span data-icon="target"></span><span class="nav__label">Kho Key</span><span class="nav__meta" id="m-ui-keys"></span></a>
+      <a class="nav__item" href="#/ui-cases" data-route="ui-cases"><span data-icon="steps"></span><span class="nav__label">Kịch bản UI</span><span class="nav__meta" id="m-ui-cases"></span></a>
+      <a class="nav__item" href="#/ui-vars" data-route="ui-vars"><span data-icon="env"></span><span class="nav__label">Biến UI</span><span class="nav__meta" id="m-ui-vars"></span></a>
+      <a class="nav__item" href="#/ui-run" data-route="ui-run"><span data-icon="play"></span><span class="nav__label">Chạy UI</span><span class="nav__meta" id="m-ui-run"></span></a>
       <div class="nav__group">Kết quả</div>
       <a class="nav__item" href="#/history" data-route="history"><span data-icon="history"></span><span class="nav__label">Lịch sử chạy</span><span class="nav__meta" id="m-history"></span></a>
       <a class="nav__item" href="#/reports" data-route="reports"><span data-icon="report"></span><span class="nav__label">Báo cáo</span><span class="nav__meta" id="m-reports"></span></a>
     </nav>
     <div class="sidebar__foot">
       <div class="envcard" id="sbEnv"></div>
+      <button type="button" class="btn btn--sm update" id="btnUpdate" title="Nạp bản mới của tool, không cần chạy lại chay_test.bat"><span data-icon="refresh"></span><span id="updText">Cập nhật tool</span></button>
       <div class="conn" id="conn" title="Trạng thái kết nối tới tool (cửa sổ chay_test.bat)"><span class="dot dot--pass"></span><span id="connText">Đã kết nối tool</span></div>
     </div>
   </aside>
@@ -132,6 +138,7 @@
           <div><h1 class="page__title" id="h-runner">Chạy test</h1><p class="page__desc u-ellipsis" id="jobTitle">Chọn folder rồi bấm Run.</p></div>
           <div class="row"><span id="jobChip"></span><span class="u-muted u-xs" id="jobTime"></span>
             <a class="btn btn--sm" id="jobLink" target="_blank" rel="noopener" hidden title="Mở báo cáo HTML chi tiết trong tab mới"><span data-icon="external"></span><span>Báo cáo</span></a>
+            <a class="btn btn--sm" id="btnSinhUI" href="#/ui-cases" hidden title="Dựa vào các case API vừa PASS để tạo sẵn kịch bản UI"><span data-icon="bolt"></span><span>Sinh kịch bản UI</span></a>
             <button type="button" class="btn btn--sm btn--primary" id="btnSave" hidden title="Ghi báo cáo vào thư mục ketqua"><span data-icon="save"></span><span>Lưu kết quả</span></button>
             <span class="badge badge--pass" id="savedTag" hidden>Đã lưu</span></div>
         </div>
@@ -228,11 +235,51 @@
           <div id="reports"></div>
         </section>
       </section>
+      <!-- ============ Test UI Web: 4 trang, nội dung do ui/uitest.js dựng ============ -->
+      <section class="page" id="page-ui-keys" data-page="ui-keys" aria-labelledby="h-ui-keys" hidden>
+        <div class="page__head"><div><h1 class="page__title" id="h-ui-keys">Kho Key</h1><p class="page__desc">Mỗi key là tên của một nút, ô nhập hoặc phần tử trên web, dùng chung cho mọi kịch bản. Web đổi giao diện thì chỉ sửa key ở đây.</p></div>
+          <button type="button" class="btn btn--primary" id="ukAdd"><span data-icon="plus"></span><span>Thêm key</span></button></div>
+        <section class="card uit-pick" id="ukPick"></section>
+        <section class="card card--flush"><div class="toolbar"><div class="search"><span data-icon="search"></span><label class="u-sr" for="ukSearch">Tìm key</label><input class="input" type="search" id="ukSearch" placeholder="Tìm tên key, mô tả, cách tìm..."></div>
+          <label class="u-sr" for="ukGroup">Màn hình</label><select class="input input--sm uit-auto" id="ukGroup"></select><label class="check u-sm"><input type="checkbox" id="ukUnused"> Chưa dùng</label></div><div id="ukSoat"></div><div id="ukList"></div></section>
+      </section>
+
+      <section class="page" id="page-ui-cases" data-page="ui-cases" aria-labelledby="h-ui-cases" hidden>
+        <div class="page__head"><div><h1 class="page__title" id="h-ui-cases">Kịch bản UI</h1><p class="page__desc">Mỗi bước chọn Hành động, Key và Giá trị. Không cần viết code.</p></div>
+          <div class="row row--wrap"><button type="button" class="btn" id="ucImport"><span data-icon="upload"></span><span>Nhập bộ test</span></button><a class="btn" id="ucExport" href="/api/ui/export" download title="Xuất toàn bộ key + kịch bản để gửi người khác (không kèm mật khẩu)"><span data-icon="save"></span><span>Xuất bộ test</span></a>
+          <button type="button" class="btn" id="ucSinh" title="Dựa vào các case API đã PASS để tạo sẵn kịch bản UI"><span data-icon="bolt"></span><span>Sinh từ test API</span></button>
+          <button type="button" class="btn btn--primary" id="ucAdd"><span data-icon="plus"></span><span>Tạo kịch bản</span></button><input type="file" id="ucFile" accept=".json" hidden></div></div>
+        <div class="grid-side uit-cases">
+          <section class="card card--flush"><div class="toolbar"><div class="search"><span data-icon="search"></span><label class="u-sr" for="ucSearch">Tìm kịch bản</label><input class="input" type="search" id="ucSearch" placeholder="Tìm mã, tên, nhóm..."></div></div><div class="uit-list" id="ucList"></div></section>
+          <section class="card" id="ucEdit"></section>
+        </div>
+      </section>
+
+      <section class="page" id="page-ui-vars" data-page="ui-vars" aria-labelledby="h-ui-vars" hidden>
+        <div class="page__head"><div><h1 class="page__title" id="h-ui-vars">Biến UI</h1><p class="page__desc">Dùng trong kịch bản và key bằng <code>{{tên_biến}}</code>. Có sẵn: <code>{{$ngay}}</code> <code>{{$gio}}</code> <code>{{$ngauNhien}}</code> <code>{{$timestamp}}</code>.</p></div></div>
+        <section class="card" id="uvBox"></section>
+      </section>
+
+      <section class="page" id="page-ui-run" data-page="ui-run" aria-labelledby="h-ui-run" hidden>
+        <div class="page__head"><div><h1 class="page__title" id="h-ui-run">Chạy UI</h1><p class="page__desc" id="urTitle">Tick kịch bản rồi bấm Chạy.</p></div>
+          <div class="row row--wrap" id="urActs"></div></div>
+        <div class="grid-runner">
+          <section class="card card--flush"><div class="card__head card__head--pad"><h2 class="card__title u-grow">Kịch bản</h2><span class="u-muted u-sm" id="urCount" aria-live="polite"></span></div>
+            <div class="toolbar"><div class="search"><span data-icon="search"></span><label class="u-sr" for="urSearch">Lọc kịch bản</label><input class="input" type="search" id="urSearch" placeholder="Lọc mã, tên, nhóm, tag..."></div>
+              <div class="seg" role="group" aria-label="Chọn nhanh"><button type="button" class="seg__btn" data-ursel="all">Tất cả</button><button type="button" class="seg__btn" data-ursel="fail">Có FAIL</button><button type="button" class="seg__btn" data-ursel="none">Bỏ chọn</button></div></div>
+            <div class="uit-list" id="urList"></div>
+            <details class="run-opts" id="urOpts"><summary class="u-sm"><b>Cài đặt chạy</b> <span class="u-muted u-xs" id="urOptSum"></span></summary><div class="run-opts__body" id="urOptBody"></div></details></section>
+          <div class="stack"><section class="card"><div class="stats" id="urStats"></div><div class="progress" id="urBar"></div><div class="u-muted u-xs u-wrap" id="urLive" aria-live="polite"></div></section>
+            <section class="card card--flush"><div class="card__head card__head--pad"><h2 class="card__title">Kết quả</h2></div><div id="urRows"></div></section>
+            <section class="card card--flush"><div class="card__head card__head--pad"><h2 class="card__title u-grow">Các lần chạy UI trong phiên này</h2><span id="urLoi"></span></div><div id="urHist"></div></section></div>
+        </div>
+      </section>
     </main>
   </div>
 </div>
 
 <script src="/ui/components.js"></script>
 <script src="/ui/app.js"></script>
+<script src="/ui/uitest.js"></script>
 </body>
 </html>

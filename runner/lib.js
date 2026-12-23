@@ -30,6 +30,35 @@ function mask(s) {
   s = s.replace(/(Bearer\s+)[A-Za-z0-9._\-]+/g, '$1***');
   return s;
 }
+// ---------------- cURL của từng request (gửi dev debug): che token / mật khẩu ----------------
+// Header Authorization thành "Bearer <TOKEN>", header bí mật khác thành <ẨN>, mật khẩu trong body thành ***.
+// Bỏ header Postman tự thêm (Postman-Token, Host, Content-Length...). Dạng bash: dán thẳng vào Postman (Import > Raw text) hoặc Git Bash.
+const CURL_SKIP_H = /^(postman-token|host|content-length|connection|accept-encoding|user-agent|cache-control)$/i;
+const CURL_SECRET_H = /token|secret|pass|cookie|api[-_]?key/i;
+const CURL_MAX = 30000;
+function toCurl(r) {
+  if (!r) return '';
+  try {
+    const q = v => "'" + String(v).replace(/'/g, "'\\''") + "'";
+    const hide = (k, v) => /pass|pwd|token|secret/i.test(k) ? '***' : v;
+    const parts = ['curl --location --request ' + (r.method || 'GET') + ' ' + q(maskForm(mask(r.url.toString())))];
+    const hs = []; if (r.headers && typeof r.headers.each === 'function') r.headers.each(h => { if (h && !h.disabled && h.key) hs.push([h.key, h.value]); });
+    for (const [k, v] of hs) {
+      if (CURL_SKIP_H.test(k)) continue;
+      let val = String(v == null ? '' : v);
+      if (/^authorization$/i.test(k)) val = /^bearer\s/i.test(val) ? 'Bearer <TOKEN>' : '<TOKEN>';
+      else if (CURL_SECRET_H.test(k)) val = '<ẨN>';
+      parts.push('--header ' + q(k + ': ' + val));
+    }
+    const b = r.body;
+    if (b && b.mode === 'raw' && b.raw) parts.push('--data-raw ' + q(maskForm(mask(String(b.raw)))));
+    else if (b && b.mode === 'urlencoded' && b.urlencoded && b.urlencoded.each) b.urlencoded.each(x => { if (!x.disabled) parts.push('--data-urlencode ' + q(x.key + '=' + hide(x.key, x.value))); });
+    else if (b && b.mode === 'formdata' && b.formdata && b.formdata.each) b.formdata.each(x => { if (!x.disabled) parts.push('--form ' + q(x.key + '=' + (x.type === 'file' ? '@' + (x.src || 'file') : hide(x.key, x.value)))); });
+    let out = parts.join(' \\\n  ');
+    if (out.length > CURL_MAX) out = out.slice(0, CURL_MAX) + `\n# ... (cắt bớt, tổng ${out.length} ký tự)`;
+    return out;
+  } catch (e) { return ''; }
+}
 const cut = s => (s && s.length > MAX_BODY) ? s.slice(0, MAX_BODY) + `... (cắt bớt, tổng ${s.length} ký tự)` : s;
 
 // ---------------- cấu hình ----------------
@@ -101,6 +130,7 @@ function buildReport(summary, meta) {
       description: item.request && item.request.description ? cut(mask(String(item.request.description.content || item.request.description))) : undefined,
       assertions: asserts,
       requestBody: cut(maskForm(mask(reqBody))),
+      curl: toCurl(e.request),
       responseBody: cut(maskForm(mask(resBody))),
     });
   }
@@ -214,6 +244,10 @@ function toMarkdown(rep) {
     const bad = c.steps.find(s => s.requestError || s.assertions.some(a => !a.passed && !a.skipped)) || c.steps[0];
     if (bad) {
       md += `- Request lỗi: \`${bad.method || ''} ${bad.url || ''}\` → HTTP ${bad.httpStatus === undefined ? '-' : bad.httpStatus} · ${fmtMs(bad.timeMs)}\n\n`;
+      const mainS = c.steps.find(s => !isCheckStep(s.name)) || c.steps[0];
+      const curlMd = (s, lab) => s && s.curl ? `${lab} (thay <TOKEN> bằng token thật rồi gửi lại):\n\n\`\`\`bash\n${s.curl.replace(/```/g, "'''")}\n\`\`\`\n\n` : '';
+      if (mainS && mainS !== bad) md += curlMd(mainS, `cURL request chính \`${mainS.method || ''} ${cell(mainS.name)}\``);
+      md += curlMd(bad, mainS && mainS !== bad ? `cURL request lỗi \`${bad.method || ''} ${cell(bad.name)}\`` : 'cURL');
       if (bad.requestBody) md += `Request body:\n\n${fence(bad.requestBody, 1500)}\n`;
       if (bad.responseBody) md += `Response body:\n\n${fence(bad.responseBody, 2500)}\n`;
     }
@@ -265,6 +299,7 @@ function toHtml(rep, title, cases) {
         if (s.description) body += `<details><summary>Mô tả / kỳ vọng</summary><pre>${esc(s.description)}</pre></details>`;
         if (s.requestBody) body += `<details><summary>Request body</summary><pre>${esc(pretty(s.requestBody))}</pre></details>`;
         if (s.responseBody) body += `<details><summary>Response body</summary><pre>${esc(pretty(s.responseBody))}</pre></details>`;
+        if (s.curl) body += `<details class="cu"><summary>cURL</summary><button type="button" class="cp">Copy cURL</button> <span class="muted">thay &lt;TOKEN&gt; bằng token thật</span><pre>${esc(s.curl)}</pre></details>`;
         body += `<div class="muted url">${esc(s.url || '')}</div></div>`;
       });
       body += `</details>`;
@@ -317,6 +352,10 @@ document.querySelectorAll('.card').forEach(c=>c.onclick=()=>{document.querySelec
 q.oninput=apply;
 document.getElementById('ex').onclick=()=>document.querySelectorAll('details.case:not(.hide)').forEach(d=>d.open=true);
 document.getElementById('co').onclick=()=>document.querySelectorAll('details.case').forEach(d=>d.open=false);
+document.addEventListener('click',e=>{const b=e.target.closest('.cp');if(!b)return;e.preventDefault();const t=b.parentElement.querySelector('pre').textContent;
+const ok=()=>{b.textContent='Đã copy';setTimeout(()=>b.textContent='Copy cURL',1500);};
+const fb=()=>{const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy');ok();}catch(x){}a.remove();};
+if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(t).then(ok,fb);else fb();});
 </script></body></html>`;
 }
 
@@ -433,7 +472,7 @@ function runNewman(col, env, folders, onItem, opts) {
       let method = '', url = '', reqBody = '';
       try { method = a.request.method || ''; url = String(a.request.url.toString()).split('?')[0]; } catch (e) {}   // bỏ query string (có thể chứa khoá)
       try { const b = a.request.body; reqBody = b ? (b.mode === 'raw' ? String(b.raw || '') : b.mode ? '(' + b.mode + ')' : '') : ''; } catch (e) {}
-      respById.set(a.item.id, { code: a.response ? a.response.code : undefined, body, err: err ? err.message : undefined, method, url, ms: a.response ? a.response.responseTime : undefined, reqBody }); });
+      respById.set(a.item.id, { code: a.response ? a.response.code : undefined, body, err: err ? err.message : undefined, method, url, ms: a.response ? a.response.responseTime : undefined, reqBody, curl: toCurl(a.request) }); });
     em.on('item', (err, a) => {
       n++; const id = a.item.id, as = asById.get(id) || []; asById.delete(id);
       const rq = respById.get(id); respById.delete(id);
@@ -446,7 +485,7 @@ function runNewman(col, env, folders, onItem, opts) {
       const fails = as.filter(x => !x.ok && !x.skipped).length + (rq && rq.err ? 1 : 0);
       // chi tiết request cho giao diện: không có header, thân request / response đã che mật khẩu / token và cắt ngắn
       const req = rq ? { path: itemKey(folder.join(' / '), a.item.name), method: rq.method, url: mask(rq.url), code: rq.code, ms: rq.ms, err: rq.err ? mask(rq.err) : undefined,
-        reqBody: maskForm(mask(rq.reqBody)).slice(0, 4000), resBody: maskForm(mask(rq.body)).slice(0, 8000) } : null;
+        reqBody: maskForm(mask(rq.reqBody)).slice(0, 4000), resBody: maskForm(mask(rq.body)).slice(0, 8000), curl: rq.curl } : null;
       if (onItem) onItem({ n, name: a.item.name, folder: folder.join(' / '), code: code0, iter, mark: fails ? 'fail' : (as.length ? 'pass' : 'wait'), fails, asserts: rq && rq.err ? as.concat([{ name: 'Gửi request', ok: false, err: mask(rq.err) }]) : as, check, expected, actual, req });
     });
   });
@@ -661,4 +700,4 @@ function defaultFolders(col, cfg) {
   const own = cfg && cfg.defaultFolders && cfg.defaultFolders[cfg.collection];
   return { folders: Array.isArray(own) ? own.filter((n, i) => top.includes(n) && own.indexOf(n) === i) : [], custom: Array.isArray(own) };
 }
-module.exports = { loadOverrides, saveOverrides, applyOverrides, checkError, checkLabel, CHECK_KINDS, NO_VALUE, OFF_TAG, itemKey, overrideCount, compareRep, latestData, readRepData, folderCases, fmtMs, optText, readDataFile, newmanOptions, defaultFolders, envSecrets, detectFields, scanCollection, envSecretWarnings, isSecretKey, applyInputs, expectedOf, actualOf, isCheckStep, HERE, AUTO, OUT, SECRET_FILE, SECRET_KEYS, readJson, loadCfg, listFolders, caseCode, buildReport, toMarkdown, toHtml, runNewman, writeReports, writeRep, mergeReps, countCases, applySecrets, missingSecrets, mask, esc };
+module.exports = { toCurl, loadOverrides, saveOverrides, applyOverrides, checkError, checkLabel, CHECK_KINDS, NO_VALUE, OFF_TAG, itemKey, overrideCount, compareRep, latestData, readRepData, folderCases, fmtMs, optText, readDataFile, newmanOptions, defaultFolders, envSecrets, detectFields, scanCollection, envSecretWarnings, isSecretKey, applyInputs, expectedOf, actualOf, isCheckStep, HERE, AUTO, OUT, SECRET_FILE, SECRET_KEYS, readJson, loadCfg, listFolders, caseCode, buildReport, toMarkdown, toHtml, runNewman, writeReports, writeRep, mergeReps, countCases, applySecrets, missingSecrets, mask, maskForm, esc };

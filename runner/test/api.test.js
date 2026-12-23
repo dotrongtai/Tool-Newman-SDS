@@ -1,0 +1,189 @@
+/*
+ * Test tự động cho phần Test API: khoá lại hành vi đang có trước khi tách code.
+ * Bật tool thật trên bản sao tạm, chạy collection mẫu với backend giả (be-gia.js). Không đụng dữ liệu đang dùng.
+ * Chạy: cd runner && npm run test:api
+ * Báo cáo mẫu nằm ở test/mau/. Khi CỐ Ý đổi báo cáo: CAP_NHAT_MAU=1 npm run test:api, rồi xem lại phần thay đổi trước khi commit.
+ */
+'use strict';
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawn } = require('child_process');
+const B = require('./be-gia');
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'apitest-')), SRC = path.join(__dirname, '..'), RUN = path.join(tmp, 'runner'), OUT = path.join(tmp, 'ketqua'), MAU = path.join(__dirname, 'mau');
+const SKIP = /^(node_modules|config\.json|\.secrets\.json|\.inputs\.json|sua-kiem-tra\.json|du-lieu|backup)$/;
+fs.cpSync(SRC, RUN, { recursive: true, filter: f => !SKIP.test(path.relative(SRC, f)) });
+fs.symlinkSync(path.join(SRC, 'node_modules'), path.join(RUN, 'node_modules'), 'junction');
+const ENV = Object.assign({}, process.env, { EASYPOS_DATA_DIR: tmp, PORT: '18785' });
+Object.keys(ENV).forEach(k => { if (/^PM_|^TOOL_CON$|^NODE_TEST/.test(k)) delete ENV[k]; });
+const L = require('../lib');
+
+const COL = 'mau.postman_collection.json', EV = 'gia.postman_environment.json';
+let srv, base, be, beUrl; const events = [];
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const get = u => fetch(base + u).then(async r => Object.assign(await r.json(), { http: r.status }));
+const post = (u, b) => fetch(base + u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b || {}) }).then(async r => Object.assign(await r.json(), { http: r.status }));
+const text = u => fetch(base + u).then(r => r.text());
+async function until(fn, msg) { for (let i = 0; i < 200; i++) { const v = await fn(); if (v) return v; await wait(100); } throw new Error('Đợi quá lâu: ' + msg); }
+async function run(folders, options, concurrency) {
+  const old = ((await get('/api/state')).job || {}).id; await post('/api/run', { folders, options, concurrency });
+  return until(async () => { const j = (await get('/api/state')).job; return j && j.id !== old && j.status !== 'running' && j; }, 'chạy ' + folders);
+}
+const st = j => Object.fromEntries(j.cases.map(c => [c.code, c.status]));
+const imp = (kind, name, content) => post('/api/import', { kind, name, content: typeof content === 'string' ? content : JSON.stringify(content) });
+
+async function listen() {   // nghe sự kiện trực tiếp giống giao diện
+  const r = await fetch(base + '/api/events'), rd = r.body.getReader(), dec = new TextDecoder(); let buf = '';
+  try { for (;;) { const { done, value } = await rd.read(); if (done) return; buf += dec.decode(value, { stream: true }); let i; while ((i = buf.indexOf('\n\n')) >= 0) { events.push(JSON.parse(buf.slice(6, i))); buf = buf.slice(i + 2); } } }
+  catch (e) { events.push({ t: 'dong', msg: e.message }); }   // tool tắt khi test xong
+}
+
+before(async () => {
+  be = B.backend(); await new Promise(r => be.server.listen(0, '127.0.0.1', r)); beUrl = 'http://127.0.0.1:' + be.server.address().port;
+  srv = spawn(process.execPath, ['server.js', '--no-open'], { cwd: RUN, env: ENV });
+  base = await new Promise((res, rej) => { let o = ''; const on = d => { o += d; const m = o.match(/http:\/\/localhost:\d+/); if (m) res(m[0]); }; srv.stdout.on('data', on); srv.stderr.on('data', on); srv.on('exit', () => rej(new Error('Tool không bật được: ' + o))); });
+  listen();
+});
+after(async () => { if (srv) { const x = new Promise(r => srv.once('exit', r)); srv.kill(); await x; } be.server.closeAllConnections(); be.server.close(); await wait(300); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 }); });
+
+test('chưa có dữ liệu: tool vẫn mở, trạng thái rỗng, chạy thì không treo', async () => {
+  const s = await get('/api/state'); assert.equal(s.collection, ''); assert.deepEqual(s.folders, []); assert.equal(s.job, null);
+  assert.equal((await post('/api/default-folders', { folders: [] })).http, 400);
+  await post('/api/run', { folders: ['X'] }); await until(() => events.find(e => e.t === 'log' && /Chưa chọn folder/.test(e.msg)), 'báo chưa chọn folder');
+});
+
+test('nhập file: từ chối file sai, nhận file đúng, nhập đè thì giữ bản cũ', async () => {
+  for (const [kind, c, re] of [['collection', '{hỏng', /không phải JSON/i], ['collection', { a: 1 }, /thiếu info/], ['environment', { a: 1 }, /thiếu values/], ['khac', {}, /Sai loại/]]) { const r = await imp(kind, 'x', c); assert.equal(r.http, 400); assert.match(r.error, re); }
+  let s = await imp('collection', 'mau', B.collection()); assert.equal(s.imported, COL); assert.equal(s.collectionName, 'Bộ mẫu test tool');
+  s = await imp('environment', '../../gia.json', B.environment(beUrl)); assert.equal(s.imported, EV);
+  assert.ok(fs.existsSync(path.join(tmp, EV)), 'tên file không được đi ra thư mục khác');
+  await imp('collection', 'mau', B.collection()); assert.equal(fs.readdirSync(path.join(RUN, 'backup')).length, 1);
+  assert.deepEqual(s.folders.map(f => [f.name.split(' ')[0], f.depth, f.cases]), [['SETUP', 0, 1], ['TAO', 0, 6], ['SUA', 0, 1], ['CON', 1, 1], ['VONG', 0, 1], ['CHAM', 0, 2], ['DOI', 0, 1]]);
+});
+
+test('biến cần điền: tự tìm đúng, thiếu thì chặn, mật khẩu không lộ', async () => {
+  let s = await get('/api/state'); const f = k => s.fields.find(x => x.key === k);
+  assert.deepEqual(s.missingSecrets.sort(), ['password', 'userID']); assert.equal(f('password').secret, true); assert.equal(f('url_epos').has, true);
+  assert.equal(f('Authen'), undefined); assert.equal(f('donId'), undefined);   // collection tự set thì không hỏi
+  await post('/api/setup'); await until(() => events.find(e => e.t === 'log' && /Chưa nhập/.test(e.msg)), 'báo thiếu biến');
+  s = await post('/api/inputs', { values: { userID: B.TAI_KHOAN, password: B.MAT_KHAU, url_epos: beUrl } });
+  assert.deepEqual(s.missingSecrets, []); assert.ok(!JSON.stringify(s).includes(B.MAT_KHAU)); assert.equal(f('userID').value, B.TAI_KHOAN);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(RUN, '.inputs.json'))), { [EV]: { userID: B.TAI_KHOAN } });   // chỉ lưu giá trị khác file environment
+  assert.ok(!fs.existsSync(path.join(RUN, '.secrets.json')), 'không tick Ghi nhớ thì không lưu mật khẩu');
+});
+
+test('folder chạy mặc định: chọn, chặn tên sai, chạy đăng nhập', async () => {
+  assert.equal((await post('/api/default-folders', { folders: ['Không có'] })).http, 400);
+  const s = await post('/api/default-folders', { folders: ['SETUP Chuẩn bị', 'SETUP Chuẩn bị'] }); assert.deepEqual(s.defaultFolders, ['SETUP Chuẩn bị']);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(RUN, 'config.json'))), { collection: COL, environment: EV, defaultFolders: { [COL]: ['SETUP Chuẩn bị'] } });
+  await post('/api/run', { folders: ['TAO Tạo đơn'] }); await until(() => events.find(e => e.t === 'log' && /Chưa chạy xong các folder chạy mặc định/.test(e.msg)), 'chặn khi chưa chạy mặc định');
+  await post('/api/setup'); const x = await until(async () => { const v = await get('/api/state'); return v.setup.status !== 'running' && v.setup.status !== 'idle' && v; }, 'chạy mặc định');
+  assert.equal(x.setup.status, 'done'); assert.equal(x.setup.totals.pass, 1); assert.ok(x.doneFolders['SETUP Chuẩn bị']);
+});
+
+let lan1;
+test('chạy folder: đủ 6 loại trạng thái, giữ biến giữa folder, chi tiết case có che mật khẩu', async () => {
+  const from = events.length, j = lan1 = await run(['TAO Tạo đơn', 'SUA Sửa đơn'], { keepVars: true }, 4);
+  assert.deepEqual(st(j), { T01: 'pass', T02: 'fail', T03: 'skip', T04: 'probe', T05: 'no-test', T06: 'fail', S01: 'pass' });
+  assert.deepEqual(j.totals, { pass: 2, fail: 2, skip: 1, probe: 1, noTest: 1, done: 7 }); assert.equal(j.concurrency, 1);
+  assert.deepEqual(j.perFolder.map(x => x.name), ['TAO', 'SUA']); assert.equal(j.status, 'done');
+  const c = j.cases.find(x => x.code === 'T01'), d = await get('/api/case?job=' + j.id + '&key=' + encodeURIComponent(c.key));
+  assert.equal(c.expected, 'tạo được đơn'); assert.match(c.actual, /^HTTP 200 · đơn id \d+ \(DH\d+\)$/); assert.equal(c.steps, 2); assert.equal(d.reqs.length, 2);
+  assert.ok(!d.reqs[0].url.includes('?')); assert.match(d.reqs[0].curl, /Bearer <TOKEN>/); assert.ok(!JSON.stringify(d).includes(B.TOKEN));
+  assert.match(j.cases.find(x => x.code === 'T02').actual, /HTTP 400 · mã SO_LUONG_SAI · Số lượng phải lớn hơn 0/);
+  assert.equal((await get('/api/case?job=1&key=x')).http, 404);
+  const seq = events.slice(from).filter(e => e.jobId === undefined || e.jobId === j.id).map(e => e.t).filter((t, i, a) => t !== a[i - 1]);
+  assert.equal(seq[0], 'job'); assert.equal(seq[seq.length - 1], 'done'); assert.equal(events.slice(from).filter(e => e.t === 'folderDone').length, 2);
+});
+
+test('không giữ biến: folder sau không thấy đơn của folder trước', async () => {
+  const j = await run(['TAO Tạo đơn', 'SUA Sửa đơn'], {}, 2); assert.equal(st(j).S01, 'fail'); assert.equal(j.concurrency, 2);
+});
+
+// bỏ phần thay đổi theo từng lần chạy (giờ, cổng, id, thời gian) để so được với báo cáo mẫu
+const xep = m => m.split('\n').filter(Boolean).sort().join('\n') + '\n';
+const norm = s => s.replace(/\r/g, '').replace(/127\.0\.0\.1:\d+/g, 'MAY_CHU').replace(/\d{1,2}:\d{2}:\d{2} \d{1,2}\/\d{1,2}\/\d{4}/g, 'LUC').replace(/\bDH\d+/g, 'DHn').replace(/(\bid |\/don\/|(?:"|&quot;)id(?:"|&quot;): ?)1\d\d\b/g, '$1ID')
+  .replace(/\b\d+(\.\d+)? (ms|giây)\b/g, 'TG').replace(/"(ms|avgMs|durationMs)":\d+/g, '"$1":0').replace(/socket hang up|(read|write) ECONNRESET/g, 'MAT_KET_NOI')
+  .replace(/(\| TG \|.*\n)+/g, xep).replace(/(<tr><td[^>]*>TG<\/td>.*?<\/tr>\s*)+/g, m => xep(m.replace(/<\/tr>\s*/g, '</tr>\n')));   // bảng "chậm nhất" xếp theo thời gian thật nên thứ tự đổi mỗi lần
+function soMau(ten, noiDung) {
+  const f = path.join(MAU, ten); if (process.env.CAP_NHAT_MAU) fs.writeFileSync(f, noiDung);
+  assert.equal(noiDung, fs.readFileSync(f, 'utf8').replace(/\r/g, ''), 'Báo cáo khác bản mẫu test/mau/' + ten);
+}
+test('lưu báo cáo: chỉ md + html, đúng như bản mẫu, có che mật khẩu, không đọc được file ngoài', async () => {
+  assert.match(await text(lan1.html), /CHƯA LƯU/); assert.equal(fs.existsSync(OUT) ? fs.readdirSync(OUT).length : 0, 0);
+  const r = await post('/api/save', { id: lan1.id }); assert.equal(r.ok, true);
+  const files = fs.readdirSync(OUT); assert.ok(files.every(f => /\.(md|html)$/.test(f)), files.join()); assert.equal(files.length, 6);   // md, html, latest x2, 2 folder
+  const md = await text('/reports/latest.md'), html = await text(r.saved.html);
+  assert.ok(![md, html].some(x => x.includes(B.MAT_KHAU) || x.includes(B.TOKEN)));
+  soMau('bao-cao-api.md', norm(md)); soMau('bao-cao-api.html', norm(html));
+  assert.equal((await post('/api/save', { id: lan1.id })).saved.html, r.saved.html); assert.equal((await post('/api/save', { id: 1 })).http, 404);
+  assert.equal((await fetch(base + '/reports/..%2frunner%2fconfig.json')).status, 404); assert.ok((await get('/api/reports')).reports.length === 6);
+});
+
+test('so với lần lưu trước: MỚI FAIL / VẪN FAIL / ĐÃ HẾT LỖI', async () => {
+  const a = await run(['DOI Lúc được lúc không']); assert.equal(st(a).D01, 'fail'); await post('/api/save', { id: a.id });
+  const b = await run(['DOI Lúc được lúc không']); assert.equal(st(b).D01, 'pass'); await post('/api/save', { id: b.id });
+  assert.match(await text('/reports/latest.md'), /ĐÃ HẾT LỖI/);
+  const rep = (s, c = 'x') => ({ run: { collection: c }, cases: [{ folder: 'f', code: 'A', status: s }] }), prev = s => ({ run: { collection: 'x' }, cases: [{ key: 'f|A', status: s }] });
+  for (const [cu, moi, t] of [['pass', 'fail', 'new-fail'], ['fail', 'fail', 'still-fail'], ['fail', 'pass', 'fixed'], ['pass', 'pass', undefined]]) assert.equal(L.compareRep(rep(moi), prev(cu)).cases[0].trend, t);
+  assert.equal(L.compareRep(rep('fail', 'y'), prev('pass')).run.compare, undefined);   // khác collection thì không so
+});
+
+test('nhiều vòng: lặp N lần, file dữ liệu CSV / JSON, file hỏng thì báo', async () => {
+  let j = await run(['VONG Nhiều vòng'], { iterations: 3 }); assert.deepEqual(j.cases.map(c => c.code), ['V01 #1', 'V01 #2', 'V01 #3']); assert.equal(j.totals.pass, 3);
+  assert.equal((await post('/api/data', { name: 'a.exe', content: '' })).http, 400); assert.equal((await post('/api/data', { name: 'hong.json', content: '{"a":1}' })).http, 400);
+  const d = await post('/api/data', { name: 'sl.csv', content: '\uFEFFsl,ghi_chu\n5,a\n0,b\n' }); assert.equal(d.rows, 2); assert.deepEqual(d.columns, ['sl', 'ghi_chu']);
+  j = await run(['VONG Nhiều vòng'], { dataFile: 'sl.csv' }); assert.deepEqual(j.cases.map(c => c.status), ['pass', 'fail']);
+  assert.deepEqual((await post('/api/data/delete', { name: 'sl.csv' })).dataFiles, []);
+});
+
+test('timeout từng request, dừng ở lỗi đầu tiên, bấm Dừng giữa chừng', async () => {
+  let j = await run(['CHAM Chậm'], { timeout: 300 }); assert.equal(j.totals.fail, 2);
+  j = await run(['CHAM Chậm', 'VONG Nhiều vòng'], { timeout: 300, bail: true }); assert.equal(j.status, 'stopped'); assert.ok(!j.cases.some(c => c.code === 'V01'));
+  await post('/api/run', { folders: ['CHAM Chậm'] }); const id = (await until(async () => { const x = (await get('/api/state')).job; return x.status === 'running' && x; }, 'đang chạy')).id;
+  for (const u of ['/api/inputs', '/api/import', '/api/select', '/api/default-folders', '/api/overrides', '/api/reload', '/api/update']) assert.equal((await post(u)).http, 409, u + ' phải bị chặn khi đang chạy');
+  await post('/api/stop'); j = await until(async () => { const x = (await get('/api/state')).job; return x.id === id && x.status !== 'running' && x; }, 'dừng'); assert.equal(j.status, 'stopped'); assert.ok(j.cases.length < 2);
+});
+
+test('sửa kiểm tra bằng form: tắt kiểm tra cũ, thêm kiểm tra mới, chặn dữ liệu sai', async () => {
+  const key = 'TAO Tạo đơn / T02 số lượng 0', add = (kind, op, value, p = '') => ({ kind, op, value, path: p });
+  for (const c of [add('status', '=', 'abc'), add('field', '=', '1'), add('time', '<', '0'), add('la', '=', '1'), add('body', '=', 'x')]) assert.equal((await post('/api/overrides', { key, add: [c] })).http, 400, JSON.stringify(c));
+  const r = await post('/api/overrides', { key, off: ['[T02] cho tạo số lượng 0: HTTP 200'], add: [add('status', '=', '400'), add('field', '=', 'SO_LUONG_SAI', 'message[0].code'), add('body', 'chứa', "' + hack"), add('header', '=', 'gia', 'X-Ban'), add('time', '<', '5000')] });
+  assert.equal(r.map[key].add.length, 5); let j = await run(['TAO Tạo đơn'], {}); const c = j.cases.find(x => x.code === 'T02'), d = await get('/api/case?job=' + j.id + '&key=' + encodeURIComponent(c.key));
+  assert.deepEqual(d.reqs[0].asserts.map(a => a.skipped ? 'tắt' : a.ok), ['tắt', true, true, false, true, true]); assert.equal(j.options.overrides, 1);
+  assert.deepEqual((await post('/api/overrides', { clearAll: true })).map, {}); j = await run(['TAO Tạo đơn'], {}); assert.match(j.cases.find(x => x.code === 'T02').err, /cho tạo số lượng 0/);
+});
+
+test('mọi phép so sánh trên form cho kết quả đúng', async () => {
+  const vm = require('vm'), J = { a: { b: 5, r: '', ds: [1], t: 'xin chào' } };
+  const chay = c => { let loi = null; const col = L.applyOverrides({ item: [{ name: 'x', event: [] }] }, { x: { add: [c] } }), pm = { test: (n, f) => { try { f(); } catch (e) { loi = e.message; } }, response: { code: 200, responseTime: 50, json: () => J, text: () => JSON.stringify(J), headers: { get: k => (k === 'X' ? 'abc' : undefined) } } }; vm.runInNewContext(col.item[0].event[0].script.exec.join('\n'), { pm }); return loi === null; };
+  const f = (p, op, value, dung) => assert.equal(chay({ kind: 'field', path: p, op, value }), dung, p + ' ' + op + ' ' + value);
+  f('a.b', '=', '5', true); f('a.b', '=', '6', false); f('a.b', '≠', '6', true); f('a.b', '>', '4', true); f('a.b', '≥', '5', true); f('a.b', '<', '5', false); f('a.b', '≤', '5', true); f('a.t', 'chứa', 'chào', true); f('a.t', 'không chứa', 'chào', false);
+  f('a.b', 'có', '', true); f('a.z', 'có', '', false); f('a.z', 'không có', '', true); f('a.r', 'rỗng', '', true); f('a.ds', 'không rỗng', '', true); f('a.ds[0]', '=', '1', true);
+  assert.equal(chay({ kind: 'status', op: 'thuộc', value: '200, 201' }), true); assert.equal(chay({ kind: 'status', op: '≠', value: '200' }), false); assert.equal(chay({ kind: 'time', op: '<', value: '40' }), false);
+  assert.equal(chay({ kind: 'header', path: 'X', op: 'chứa', value: 'b' }), true); assert.equal(chay({ kind: 'header', path: 'Y', op: 'có', value: '' }), false); assert.equal(chay({ kind: 'body', op: 'không chứa', value: 'chào' }), false);
+});
+
+test('ghi nhớ và xoá mật khẩu', async () => {
+  await post('/api/inputs', { values: { password: B.MAT_KHAU }, remember: true }); assert.equal(JSON.parse(fs.readFileSync(path.join(RUN, '.secrets.json'))).password, B.MAT_KHAU);
+  assert.deepEqual((await post('/api/reload')).missingSecrets, []);
+  assert.deepEqual((await post('/api/forget')).missingSecrets, ['password']); assert.ok(!fs.existsSync(path.join(RUN, '.secrets.json')));
+});
+
+const cli = (args, pw = B.MAT_KHAU) => new Promise(r => { const p = spawn(process.execPath, ['run_folder.js', ...args], { cwd: RUN, env: Object.assign({}, ENV, pw ? { PM_password: pw } : {}), stdio: ['ignore', 'pipe', 'pipe'] }); let o = ''; [p.stdout, p.stderr].forEach(s => s.on('data', d => { o += d; })); p.on('close', code => r({ code, o })); });
+test('dòng lệnh run_folder.js: liệt kê biến, mã thoát 0 / 1, không lưu, thiếu mật khẩu thì dừng', async () => {
+  let r = await cli(['--bien']); assert.equal(r.code, 0); assert.match(r.o, /password/); assert.ok(!r.o.includes(B.MAT_KHAU));
+  r = await cli(['--folder', 'TAO'], ''); assert.equal(r.code, 1); assert.match(r.o, /Thiếu password/);
+  const n = fs.readdirSync(OUT).length; r = await cli(['--folder', 'VONG', '--lap', '2', '--no-save']); assert.equal(r.code, 0, r.o); assert.match(r.o, /2 case \| PASS 2 \| FAIL 0/); assert.equal(fs.readdirSync(OUT).length, n);
+  r = await cli(['--folder', 'TAO,SUA']); assert.equal(r.code, 1); assert.match(r.o, /7 case \| PASS 2 \| FAIL 2 \| BỎ QUA 1 \| THĂM DÒ 1/); assert.ok(fs.readdirSync(OUT).length > n);
+  assert.equal((await cli(['--folder', 'KHONG_CO'])).code, 1);
+});
+
+test('che mật khẩu / token ở mọi dạng', () => {
+  const jwt = ['eyJ' + 'a'.repeat(10), 'b'.repeat(12), 'c'.repeat(12)].join('.');
+  for (const s of [JSON.stringify({ password: 'bimat1' }), JSON.stringify({ dbToken: 'bimat1' }), 'password=bimat1&x=1', 'Bearer bimat1', 'api_key: bimat1', jwt]) { const o = L.maskForm(L.mask(s)); assert.ok(!o.includes('bimat1') && !o.includes(jwt), o); }
+  assert.equal(L.mask(undefined), undefined); assert.equal(L.maskForm('soLuong=2'), 'soLuong=2');
+});

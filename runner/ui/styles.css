@@ -142,6 +142,10 @@ h1, h2, h3 { line-height: 1.25; }
 .envcard__label { text-transform: uppercase; letter-spacing: .06em; font-size: .625rem; font-weight: 650; }
 .conn { display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-2); font-size: var(--fs-xs); color: var(--c-side-muted); }
 .conn.is-off { color: #fca5a5; }
+.btn.update { justify-content: center; background: var(--c-side-2); border-color: rgb(255 255 255 / .12); color: #fff; }
+.btn.update:hover { background: rgb(255 255 255 / .12); }
+.btn.update.is-new { background: #16a34a; border-color: #16a34a; }
+.btn.update.is-new:hover { background: #15803d; }
 .scrim { position: fixed; inset: 0; z-index: 35; background: rgb(2 6 23 / .5); }
 
 .main { display: flex; flex-direction: column; min-width: 0; }
@@ -563,3 +567,60 @@ select.input { cursor: pointer; }
 .ov__form{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .ov__form .input{flex:1 1 8rem;min-width:0}
 .ov__form [hidden]{display:none}
+
+/* ---------- 6. Test UI Web: Kho Key, Kịch bản, Biến, Chạy UI ---------- */
+.app.is-uitest .topbar__ctx, .app.is-uitest .topbar__env, .app.is-uitest .topbar__actions { display: none; }
+@media (min-width: 64.01em) { .app.is-uitest .topbar { display: none; } }
+.uit-auto { width: auto; max-width: 16rem; }
+.uit-pick { display: flex; flex-direction: column; gap: var(--sp-2); }
+.uit-pick__row { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
+.uit-pick__row .input { flex: 1 1 18rem; }
+.uit-keys { --cols: minmax(0, 1.3fr) minmax(0, 1.4fr) 7rem 8.5rem; }
+.uit-key { font-family: var(--font-mono); font-size: var(--fs-sm); font-weight: 650; overflow-wrap: anywhere; }
+.uit-group { padding: .5rem var(--sp-4); background: var(--c-surface-2); border-bottom: 1px solid var(--c-border); font-size: var(--fs-xs); font-weight: 700; color: var(--c-text-muted); }
+.uit-cases { grid-template-columns: minmax(0, 18rem) minmax(0, 1fr); }
+@media (max-width: 64em) { .uit-cases { grid-template-columns: minmax(0, 1fr); } }
+.uit-list { max-height: 65vh; overflow: auto; }
+.uit-item { display: flex; align-items: center; gap: var(--sp-2); width: 100%; padding: .5rem var(--sp-4); border: 0; border-bottom: 1px solid var(--c-border); background: none; text-align: left; cursor: pointer; }
+.uit-item:hover { background: var(--c-surface-hover); }
+.uit-item.is-active { background: var(--c-primary-soft); box-shadow: inset 3px 0 0 var(--c-primary); }
+.uit-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--sp-3); }
+.uit-form .is-wide { grid-column: 1 / -1; }
+.uit-steps { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; container-type: inline-size; }
+.uit-step { display: grid; grid-template-columns: 1.6rem minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1.1fr); gap: var(--sp-2); align-items: center; padding: var(--sp-2); border: 1px solid var(--c-border); border-radius: var(--r-md); background: var(--c-surface); }
+.uit-step.is-off { opacity: .55; }
+.uit-step.is-bad { border-color: var(--c-warn-border); }
+.uit-step.is-pass { box-shadow: inset 3px 0 0 var(--c-pass); }
+.uit-step.is-fail { box-shadow: inset 3px 0 0 var(--c-fail); }
+.uit-step.is-running { box-shadow: inset 3px 0 0 var(--c-run); }
+.uit-step__no { text-align: center; font-size: var(--fs-xs); font-weight: 700; color: var(--c-text-muted); }
+.uit-step__none { font-size: var(--fs-xs); color: var(--c-text-muted); padding: 0 .5rem; }
+.uit-step__info { grid-column: 2 / 4; min-width: 0; }
+.uit-step__acts { display: flex; justify-content: flex-end; }
+.uit-step__msg { grid-column: 2 / -1; font-size: var(--fs-xs); color: var(--c-text-muted); overflow-wrap: anywhere; }
+.uit-step__msg.is-warn { color: var(--c-warn); }
+.uit-step__msg.is-err { color: var(--c-fail); }
+.is-up .icon { transform: rotate(-90deg); }
+.is-down .icon { transform: rotate(90deg); }
+@container (max-width: 34rem) { .uit-step { grid-template-columns: 1.6rem minmax(0, 1fr); } .uit-step__act, .uit-step__key, .uit-step__val, .uit-step__info, .uit-step__acts { grid-column: 2; } .uit-step__none { display: none; } }
+.uit-loc { border: 1px solid var(--c-border); border-radius: var(--r-md); padding: var(--sp-2); display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
+.uit-loc .input { flex: 1 1 10rem; width: auto; }
+.uit-loc .uit-loc__nth { flex: 0 0 6rem; }
+.uit-loc__hint { flex: 1 1 100%; font-size: var(--fs-xs); color: var(--c-text-muted); }
+.uit-sug { display: flex; align-items: center; gap: var(--sp-2); padding: .3rem 0; border-bottom: 1px solid var(--c-border); font-size: var(--fs-sm); }
+.uit-vars { display: flex; flex-direction: column; gap: var(--sp-2); }
+.uit-var { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto auto; gap: var(--sp-2); align-items: center; }
+.uit-res { --cols: 6rem minmax(0, 1fr) 5rem; }
+.uit-shot { max-width: 100%; border: 1px solid var(--c-border); border-radius: var(--r-md); display: block; margin-top: var(--sp-2); }
+.btn--primary[data-act] .btn__icon, #ukOpen .btn__icon, #ukAdd .btn__icon, #ucAdd .btn__icon { fill: none; }
+.btn--primary[data-act=run] .btn__icon { fill: currentColor; }
+.drawer--wide { width: min(100%, 52rem); max-width: 100%; }
+.uit-box { border: 1px solid var(--c-border); border-radius: var(--r-md); overflow: hidden; }
+.uit-box > summary, .uit-box__head { display: flex; align-items: center; gap: var(--sp-2); padding: .6rem var(--sp-4); cursor: pointer; }
+.uit-box__head { cursor: default; }
+.uit-khe { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sp-3); align-items: center; padding: .5rem var(--sp-4); border-top: 1px solid var(--c-border); }
+.uit-khe--1 { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 40em) { .uit-khe { grid-template-columns: minmax(0, 1fr); } }
+.uit-foot { position: sticky; bottom: calc(-1 * var(--sp-6)); margin-bottom: calc(-1 * var(--sp-6)); background: var(--c-surface); padding: var(--sp-3) 0 var(--sp-4); border-top: 1px solid var(--c-border); }
+.uit-soat { padding: var(--sp-3) var(--sp-4); }
+.uit-soat .check { display: flex; align-items: flex-start; gap: var(--sp-2); margin: .5rem 0; }

@@ -37,7 +37,7 @@ const add = (f, msg) => problems.push(path.relative(ROOT, f) + ': ' + msg);
 for (const f of files()) {
   if (path.basename(f) === path.basename(__filename)) continue;   // bỏ qua file quét này (có từ khoá trong regex)
   const base = path.basename(f);
-  if (/^\.(secrets|inputs)\.json$/.test(base)) { add(f, 'file chứa mật khẩu/giá trị nhập tay của máy bạn – không được commit'); continue; }
+  if (/^\.(secrets|inputs|bien-mat)\.json$/.test(base)) { add(f, 'file chứa mật khẩu/giá trị nhập tay của máy bạn – không được commit'); continue; }
   if (!/\.(json|md|sql|txt|js|html)$/i.test(base)) continue;
   let s; try { s = fs.readFileSync(f, 'utf8'); } catch (e) { continue; }
   // 1. JWT thật (eyJ...)

@@ -36,7 +36,7 @@
   function render() { renderFiles(); renderDefaults(); renderVars(); renderSetup(); renderTree(); renderHist(); renderNav(); renderDashboard(); renderOpts(); buttons(); }
 
   /* ---------------- điều hướng (hash route) ---------------- */
-  const ROUTES = ['dashboard', 'collections', 'environments', 'runner', 'history', 'reports'];
+  const ROUTES = ['dashboard', 'collections', 'environments', 'runner', 'history', 'reports', 'ui-keys', 'ui-cases', 'ui-vars', 'ui-run'];
   const go = r => { if (location.hash !== '#/' + r) location.hash = '#/' + r; else route(); };
   function route() {
     const r = (location.hash.match(/^#\/([\w-]+)/) || [])[1];
@@ -46,6 +46,8 @@
     document.title = (document.querySelector(`.nav__item[data-route="${cur}"] .nav__label`) || {}).textContent + ' · EasyPOS API Runner';
     setMenu(false); $('content').scrollTop = 0; window.scrollTo(0, 0);
     if (cur === 'reports') loadReports();
+    $('app').classList.toggle('is-uitest', cur.startsWith('ui-'));   // trang Test UI: ẩn collection / environment / Run của phần API trên thanh trên
+    window.dispatchEvent(new CustomEvent('tool-route', { detail: cur }));
   }
   window.addEventListener('hashchange', route);
   const setMenu = on => { $('app').classList.toggle('is-menu-open', on); $('scrim').hidden = !on; $('btnMenu').setAttribute('aria-expanded', on); };
@@ -312,7 +314,7 @@
     const [c, t] = m[job.status] || m.running;
     $('jobChip').innerHTML = (job.status === 'running' ? `<span class="badge badge--running"><span class="spinner" aria-hidden="true"></span> ${t}</span>` : badge(c, t)) + (job.concurrency > 1 ? ` <span class="badge badge--info">song song ${job.concurrency}</span>` : '');
     const a = $('jobLink'); if (job.html) a.href = job.html; a.hidden = !job.html;
-    const done = job.status !== 'running' && job.html; $('btnSave').hidden = !(done && !job.saved); $('savedTag').hidden = !(done && job.saved);
+    const done = job.status !== 'running' && job.html; $('btnSinhUI').hidden = !(done && job.kind !== 'setup' && job.totals && job.totals.pass); $('btnSave').hidden = !(done && !job.saved); $('savedTag').hidden = !(done && job.saved);
   }
   function perFolder() { $('perFolder').innerHTML = job && job.perFolder && job.perFolder.length ? '<span class="u-muted">Báo cáo từng folder:</span> ' + job.perFolder.map(p => `<a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.name)}</a>`).join(' · ') : ''; }
   function renderStats() {
@@ -350,6 +352,14 @@
   $('q').oninput = renderRows; $('onlyFail').onchange = renderRows;
 
   /* ---------------- panel chi tiết case: request / response / assertion ---------------- */
+  // nút Copy cURL trong chi tiết case
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-copy-curl]'); if (!b) return; e.preventDefault();
+    const t = b.parentElement.querySelector('pre').textContent, lab = b.querySelector('span');
+    const ok = () => { if (lab) { lab.textContent = 'Đã copy'; setTimeout(() => { lab.textContent = 'Copy cURL'; }, 1500); } };
+    const fb = () => { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); try { document.execCommand('copy'); ok(); } catch (x) {} a.remove(); };
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(t).then(ok, fb); else fb();
+  });
   async function openCase(key) {
     const c = cases.get(key); if (!c) return;
     selKey = key; document.querySelectorAll('#rows .is-selected').forEach(x => x.classList.remove('is-selected'));
@@ -366,17 +376,18 @@
         ${c.err ? `<div class="${bad ? 'is-bad' : ''}"><span class="compare__h">${bad ? 'Lý do FAIL' : 'Ghi chú'}</span>${esc(c.err)}</div>` : ''}</div>
       ${r.error ? alert('info', esc(r.error) + ' Mở báo cáo HTML để xem chi tiết đầy đủ.', 'alert') : ''}
       ${job && job.html ? `<a class="btn btn--sm" href="${esc(job.html)}" target="_blank" rel="noopener">${icon('external', 'btn__icon')}<span>Mở báo cáo HTML</span></a>` : ''}`;
-    const reqHtml = reqs.length ? reqs.map((q, i) => `<details class="req" ${i === reqs.length - 1 || q.mark === 'fail' ? 'open' : ''}>
+    const reqHtml = reqs.length ? reqs.map((q, i) => `<details class="req" open>
         <summary class="req__head">${method(q.method)}<span class="req__name u-wrap">${esc(q.name)}${q.check ? ' <span class="badge badge--info">kiểm tra</span>' : ''}</span>${http(q.code)}<span class="u-muted u-xs">${q.ms != null ? esc(q.ms) + ' ms' : ''}</span></summary>
         <div class="req__body"><div class="url u-mono">${esc(q.url || '')}</div>${q.err ? alert('error', esc(q.err), 'alert') : ''}
-        ${q.reqBody ? code(q.reqBody, 'Request body') : ''}${code(q.resBody, 'Response body')}</div></details>`).join('')
+        ${q.reqBody ? code(q.reqBody, 'Request body') : ''}${code(q.resBody, 'Response body')}
+        ${q.curl ? `<div class="curl-box"><button type="button" class="btn btn--sm" data-copy-curl>${icon('copy', 'btn__icon')}<span>Copy cURL</span></button>${code(q.curl, 'cURL (thay <TOKEN> bằng token thật)')}</div>` : ''}</div></details>`).join('')
       : empty('Không có request nào được ghi lại.', 'report');
     const asHtml = asserts.length ? `<ul class="asserts">${asserts.map(a => `<li class="assert ${a.skipped ? 'is-skip' : a.ok ? 'is-ok' : 'is-bad'}">
         <span class="assert__mark">${a.skipped ? '–' : a.ok ? icon('check') : icon('x')}</span><span class="u-wrap">${esc(a.name)}${a.err ? `<div class="assert__err">${esc(a.err)}</div>` : ''}<div class="u-muted u-xs">${esc(a.step)}</div></span></li>`).join('')}</ul>`
       : empty('Case này không có assertion.', 'check');
     const ovr = await api.get('/api/overrides');
     const editable = reqs.filter(q => q.path);
-    d.set(tabs([{ id: 'ov', label: 'Tổng quan', html: overview }, { id: 'rq', label: 'Request / Response', count: reqs.length, html: reqHtml }, { id: 'as', label: 'Assertion', count: asserts.length, html: asHtml },
+    d.set(tabs([{ id: 'ov', label: 'Tổng quan + Request / Response / cURL', count: reqs.length, html: overview + `<div class="code__label" style="margin-top:12px">Request / Response / cURL</div>` + reqHtml }, { id: 'as', label: 'Assertion', count: asserts.length, html: asHtml },
       { id: 'ed', label: 'Sửa kiểm tra', html: '<div id="ovBox"></div>' }], 'case'));
     initTabs(d.el);
     if (ovr.error) { d.el.querySelector('#ovBox').innerHTML = alert('error', esc(ovr.error), 'alert'); return; }
@@ -481,6 +492,7 @@
   const schedule = () => { if (!rt) rt = setTimeout(() => { rt = null; renderRows(); renderStats(); renderDashboard(); }, 250); };
   es.onmessage = e => {
     const m = JSON.parse(e.data);
+    if (m.t.startsWith('ui-')) { if (m.t === 'ui-saved') reports = null; return window.dispatchEvent(new CustomEvent('tool-event', { detail: m })); }   // sự kiện của phần Test UI Web (ui/uitest.js)
     if (m.t === 'job') { setJob(m.job); $('log').innerHTML = ''; logN = 0; $('cntLog').textContent = 0; }
     else if (m.t === 'case' && job && m.jobId === job.id) { cases.set(m.c.key, m.c); job.totals = m.totals || job.totals; schedule(); }
     else if (m.t === 'item' && job && m.jobId === job.id) { $('live').textContent = (m.mark === 'fail' ? '✖ ' : m.mark === 'wait' ? '… ' : '✔ ') + m.name; $('live').title = m.name; addLog(m); }
@@ -496,8 +508,30 @@
     else if (m.t === 'saved') { S.history = m.history; renderHist(); renderDashboard(); renderNav(); reports = null; if (job && String(job.id) === String(m.id)) { job.saved = m.saved; jobChip(); } }
   };
   const conn = ok => { $('conn').classList.toggle('is-off', !ok); $('conn').querySelector('.dot').className = 'dot dot--' + (ok ? 'pass' : 'fail'); $('connText').textContent = ok ? 'Đã kết nối tool' : 'Mất kết nối – mở lại chay_test.bat'; };
-  es.onerror = () => conn(false); es.onopen = () => conn(true);
+  es.onerror = () => conn(false); es.onopen = () => { conn(true); window.dispatchEvent(new CustomEvent('tool-event', { detail: { t: 'ui-reconnect' } })); };
   setInterval(() => { if (running()) { renderStats(); renderDashboard(); } }, 1000);
+
+  /* ---------------- cập nhật tool (runner/cap_nhat.js) ---------------- */
+  // có file mã mới thì nút đổi màu xanh; kiểm tra lúc mở trang và mỗi khi quay lại tab
+  async function checkUpdate() {
+    const r = await api.get('/api/update'); if (r.error) return null;
+    $('btnUpdate').classList.toggle('is-new', !!r.coMoi); $('updText').textContent = r.coMoi ? 'Có bản mới, cập nhật' : 'Cập nhật tool'; return r;
+  }
+  async function updateTool() {
+    const old = await checkUpdate(); if (!old) return toast('Tool đang tắt, mở lại chay_test.bat.', 'error');
+    if (old.mat.length && !await confirmModal({ title: 'Cập nhật tool?', body: 'Cập nhật xong sẽ mất: ' + old.mat.join('; ') + '.', okLabel: 'Vẫn cập nhật', cancelLabel: 'Để sau' })) return;
+    await busy($('btnUpdate'), async () => {
+      $('updText').textContent = 'Đang cập nhật...';
+      const r = await api.post('/api/update'); if (r.error) { toast(r.error, 'error', 12000); return checkUpdate(); }
+      for (let i = 0; i < 60; i++) {   // đợi tool mở lại (mã khởi động đổi) rồi tải lại trang
+        await new Promise(x => setTimeout(x, 500)); const s = await api.get('/api/update');
+        if (!s.error && s.id !== old.id) { sessionStorage.setItem('daCapNhat', '1'); location.reload(); return; }
+      }
+      $('updText').textContent = 'Cập nhật tool'; toast('Tool chưa mở lại được, xem lỗi trong cửa sổ chay_test.bat.', 'error', 15000);
+    });
+  }
+  $('btnUpdate').onclick = updateTool; window.addEventListener('focus', checkUpdate); checkUpdate();
+  if (sessionStorage.getItem('daCapNhat')) { sessionStorage.removeItem('daCapNhat'); toast('Đã cập nhật tool.', 'success'); }
 
   /* ---------------- import / chọn file ---------------- */
   const kindOf = (name, text) => {

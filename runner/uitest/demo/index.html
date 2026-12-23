@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo bán hàng</title>
+<style>
+  body{font:15px/1.5 "Segoe UI",system-ui,sans-serif;margin:0;background:#f5f7fb;color:#0f172a}
+  header{background:#0f1629;color:#fff;padding:12px 20px;display:flex;gap:16px;align-items:center}
+  header b{flex:1} header button{background:none;border:1px solid #475569;color:#fff}
+  main{max-width:1000px;margin:24px auto;padding:0 16px}
+  .card{background:#fff;border:1px solid #e5e9f0;border-radius:10px;padding:20px}
+  .login{max-width:360px;margin:60px auto}
+  label{display:block;font-weight:600;margin:12px 0 4px}
+  input{width:100%;box-sizing:border-box;padding:9px 12px;border:1px solid #cfd6e2;border-radius:8px;font:inherit}
+  button{font:inherit;font-weight:600;padding:9px 16px;border-radius:8px;border:1px solid #cfd6e2;background:#fff;cursor:pointer}
+  button.primary{background:#4f46e5;border-color:#4f46e5;color:#fff} button:disabled{opacity:.5;cursor:not-allowed}
+  .err{color:#dc2626;margin-top:10px;min-height:1.4em}
+  .grid{display:grid;grid-template-columns:1fr 320px;gap:16px} @media(max-width:700px){.grid{grid-template-columns:1fr}}
+  .items{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin-top:12px}
+  .item{border:1px solid #e5e9f0;border-radius:10px;padding:12px;background:#fff;cursor:pointer;text-align:left;font-weight:500}
+  .item span{display:block;color:#64748b;font-size:13px;font-weight:400}
+  .row{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #eef}
+  .total{display:flex;justify-content:space-between;font-size:18px;font-weight:700;margin:12px 0}
+  #toast{position:fixed;right:20px;bottom:20px;background:#16a34a;color:#fff;padding:12px 18px;border-radius:10px;display:none}
+</style>
+</head>
+<body>
+<!-- Trang web nhỏ để thử phần Test UI mà không cần server / VPN. Tài khoản: demo – mật khẩu: 123456 -->
+<div id="login" class="card login" hidden>
+  <h2>Đăng nhập</h2>
+  <form id="f">
+    <label for="u">Tên đăng nhập</label><input id="u" autocomplete="off" placeholder="Nhập tài khoản">
+    <label for="p">Mật khẩu</label><input id="p" type="password" placeholder="Nhập mật khẩu">
+    <div class="err" id="err" role="alert"></div>
+    <button class="primary" type="submit" style="width:100%">Đăng nhập</button>
+  </form>
+</div>
+<div id="app" hidden>
+  <header><b>Bán hàng</b><span id="who"></span><button id="out">Đăng xuất</button></header>
+  <main class="grid">
+    <section class="card">
+      <input id="q" type="search" placeholder="Tìm món (F1)" aria-label="Tìm món">
+      <div class="items" id="items"></div>
+    </section>
+    <section class="card" aria-label="Giỏ hàng">
+      <h3 style="margin:0 0 8px">Đơn hàng</h3>
+      <div id="cart"></div>
+      <div class="total"><span>Tổng tiền</span><span id="total" data-testid="tong-tien">0 đ</span></div>
+      <button class="primary" id="pay" style="width:100%" disabled>Thanh toán (F9)</button>
+      <p id="last" style="color:#64748b"></p>
+    </section>
+  </main>
+</div>
+<div id="toast" role="status"></div>
+<script>
+  const MON = [['Cà phê sữa', 25000], ['Cà phê đen', 20000], ['Trà đào cam sả', 45000], ['Bánh mì thịt', 30000], ['Nước suối', 10000], ['Sinh tố bơ', 40000]];
+  const $ = id => document.getElementById(id), vnd = n => n.toLocaleString('vi-VN') + ' đ';
+  let cart = {};
+  const user = () => sessionStorage.getItem('demoUser');
+  function show() { const on = !!user(); $('login').hidden = on; $('app').hidden = !on; $('who').textContent = on ? 'Xin chào, ' + user() : ''; document.title = on ? 'Bán hàng – Demo' : 'Đăng nhập – Demo'; if (on) { items(); draw(); } }
+  $('f').onsubmit = e => { e.preventDefault(); const b = $('f').querySelector('button'); b.disabled = true; $('err').textContent = '';
+    setTimeout(() => { b.disabled = false; if ($('u').value.trim() === 'demo' && $('p').value === '123456') { sessionStorage.setItem('demoUser', 'demo'); location.hash = '#/ban-hang'; show(); } else $('err').textContent = 'Sai tài khoản hoặc mật khẩu'; }, 400); };
+  $('out').onclick = () => { if (confirm('Đăng xuất?')) { sessionStorage.removeItem('demoUser'); cart = {}; location.hash = ''; show(); } };
+  function items() { const q = $('q').value.trim().toLowerCase(); $('items').innerHTML = MON.filter(m => m[0].toLowerCase().includes(q)).map(m => `<button class="item" data-m="${m[0]}">${m[0]}<span>${vnd(m[1])}</span></button>`).join('') || '<i>Không có món phù hợp</i>'; }
+  $('q').oninput = () => setTimeout(items, 200);
+  $('items').onclick = e => { const b = e.target.closest('.item'); if (!b) return; cart[b.dataset.m] = (cart[b.dataset.m] || 0) + 1; draw(); };
+  function draw() { const k = Object.keys(cart); $('cart').innerHTML = k.map(n => `<div class="row"><span>${n}</span><span>x${cart[n]}</span></div>`).join('') || '<i>Chưa có món</i>';
+    const t = k.reduce((a, n) => a + cart[n] * MON.find(m => m[0] === n)[1], 0); $('total').textContent = vnd(t); $('pay').disabled = !k.length; }
+  function pay() { if ($('pay').disabled) return; const ma = 'HD' + String(Date.now()).slice(-6); cart = {}; draw(); $('last').textContent = 'Đơn gần nhất: ' + ma; const t = $('toast'); t.textContent = 'Thanh toán thành công – ' + ma; t.style.display = 'block'; setTimeout(() => { t.style.display = 'none'; }, 4000); }
+  $('pay').onclick = pay;
+  document.addEventListener('keydown', e => { if (!user()) return; if (e.key === 'F9') { e.preventDefault(); pay(); } if (e.key === 'F1') { e.preventDefault(); $('q').focus(); } });
+  show();
+</script>
+</body>
+</html>

@@ -14,8 +14,11 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-if not exist node_modules\newman (
-  echo Dang cai newman lan dau, vui long cho...
+set CAI=
+if not exist node_modules\newman set CAI=1
+if not exist node_modules\playwright-core set CAI=1
+if defined CAI (
+  echo Dang cai thu vien lan dau, vui long cho...
   if exist package-lock.json (call npm ci --no-fund --no-audit) else (call npm install --no-fund --no-audit)
   if errorlevel 1 (
     echo [LOI] Cai thu vien that bai. Kiem tra mang / proxy cong ty.

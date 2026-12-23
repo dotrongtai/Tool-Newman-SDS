@@ -7,10 +7,14 @@
  * Server chỉ nghe trên 127.0.0.1 (máy bạn), không mở ra mạng ngoài.
  */
 if (Number(process.versions.node.split('.')[0]) < 16) { console.error('[LỖI] Cần Node.js 16 trở lên (đang dùng ' + process.version + '). Tải bản LTS tại https://nodejs.org'); process.exit(1); }
+const CN = require('./cap_nhat');
+if (!CN.isChild()) return CN.start();   // tiến trình cha: chỉ giữ cửa sổ và mở lại tool khi bấm "Cập nhật tool"
+process.on('disconnect', () => process.exit(0));   // cửa sổ bị đóng thì tắt theo
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const L = require('./lib');
+const UI = require('./uitest/routes');   // Test UI Web (kho Key, kịch bản, chạy Playwright)
 
 const PORT0 = Number(process.env.PORT || 8765);   // đổi cổng: đặt biến môi trường PORT
 let cfg, col, envBase, secrets = {}, inputsAll = {}, setupEnv = null;
@@ -36,6 +40,19 @@ const folderCases = L.folderCases;
 const DATA_DIR = path.join(L.HERE, 'du-lieu');
 const listData = () => fs.existsSync(DATA_DIR) ? fs.readdirSync(DATA_DIR).filter(f => /\.(csv|json)$/i.test(f)).map(f => { try { return Object.assign({ name: f }, L.readDataFile(path.join(DATA_DIR, f))); } catch (e) { return { name: f, error: e.message }; } }) : [];
 const clients = new Set();
+// những thứ chỉ nằm trong bộ nhớ, mở lại tool là mất: hỏi người dùng trước khi cập nhật
+function unsaved() {
+  let kept = {}; try { kept = L.readJson(L.SECRET_FILE); } catch (e) {}
+  const n = [...results.values()].filter(r => !r.saved && r.label !== 'SETUP').length + UI.unsaved(), pw = Object.keys(secrets).filter(k => secrets[k] && kept[k] !== secrets[k]).length;
+  return [n && n + ' kết quả chạy chưa lưu', pw && 'mật khẩu / token chưa tick "Ghi nhớ" (phải nhập lại)'].filter(Boolean);
+}
+let updating = false;
+async function update() {
+  if (updating) throw new Error('Đang cập nhật, đợi một chút.');
+  if ((job && job.status === 'running') || UI.running()) throw new Error('Đang chạy test, đợi xong hoặc bấm Dừng rồi cập nhật.');
+  updating = true;
+  try { await CN.prepare(); await UI.close(); } catch (e) { updating = false; throw e; }
+}
 
 function loadAll() {
   cfg = L.loadCfg();
@@ -238,6 +255,7 @@ const server = http.createServer(async (req, res) => {
       if (!fs.existsSync(f)) return send(res, 404, 'not found', 'text/plain; charset=utf-8');
       return send(res, 200, fs.readFileSync(f), name.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8');
     }
+    if (u.pathname.startsWith('/api/ui/') || u.pathname === '/demo' || u.pathname === '/demo/') return await UI.handle(req, res, u, { send, emit, readBody, apiRuns: () => [...results].map(([id, r]) => ({ id, rep: r.rep, label: r.label, saved: r.saved })) });
     if (req.method === 'GET' && u.pathname === '/api/state') return send(res, 200, state());
     if (req.method === 'GET' && u.pathname === '/api/case') {   // chi tiết request / response / assertion của một case trong lượt chạy hiện tại
       const c = job && String(job.id) === u.searchParams.get('job') && job.caseMap && job.caseMap.get(u.searchParams.get('key') || '');
@@ -283,6 +301,11 @@ const server = http.createServer(async (req, res) => {
       const h = history.find(x => String(x.id) === String(b.id)); if (h) h.saved = r.saved;
       emit({ t: 'saved', id: b.id, saved: r.saved, history });
       return send(res, 200, { ok: true, saved: r.saved, folder: L.OUT });
+    }
+    if (req.method === 'GET' && u.pathname.startsWith('/reports/loi-ui/')) {   // case UI lỗi tự lưu: chỉ mở file nằm trong ketqua/loi-ui
+      const dir = path.join(L.OUT, 'loi-ui'), f = path.resolve(dir, decodeURIComponent(u.pathname.slice(16))), type = { '.html': 'text/html; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.jpg': 'image/jpeg', '.png': 'image/png' }[path.extname(f).toLowerCase()];
+      if (!f.startsWith(dir + path.sep) || !type || !fs.existsSync(f)) return send(res, 404, 'Không thấy file', 'text/plain; charset=utf-8');
+      return send(res, 200, fs.readFileSync(f), type);
     }
     if (req.method === 'GET' && u.pathname.startsWith('/reports/')) {
       const f = path.join(L.OUT, path.basename(decodeURIComponent(u.pathname.slice(9))));
@@ -361,6 +384,12 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && u.pathname === '/api/setup') { runSetup().catch(e => emit({ t: 'log', msg: e.message })); return send(res, 200, { ok: true }); }
     if (req.method === 'POST' && u.pathname === '/api/run') { const b = await readBody(req); runFolders(b.folders || [], b.concurrency, b.options).catch(e => emit({ t: 'log', msg: e.message })); return send(res, 200, { ok: true }); }
     if (req.method === 'POST' && u.pathname === '/api/stop') { if (job && job.abort) job.abort(); return send(res, 200, { ok: true }); }
+    if (u.pathname === '/api/update') {   // GET: có bản mới không, sẽ mất gì · POST: nạp bản mới
+      if (req.method === 'GET') return send(res, 200, { id: CN.STARTED, coMoi: CN.hasNew(), mat: unsaved() });
+      if (!UI.sameOrigin(req)) return send(res, 403, { error: 'Chỉ dùng được từ giao diện của tool.' });
+      try { await update(); } catch (e) { return send(res, 409, { error: e.message }); }
+      res.on('close', () => setTimeout(() => process.exit(CN.RESTART), 100)); return send(res, 200, { ok: true });
+    }
     if (req.method === 'POST' && u.pathname === '/api/reload') {
       if (job && job.status === 'running') return send(res, 409, { error: 'Đang chạy' });
       loadAll(); setupEnv = null; setupInfo = { status: 'idle' }; return send(res, 200, state());
@@ -371,7 +400,7 @@ const server = http.createServer(async (req, res) => {
 function listen(port, left) {
   server.once('error', e => { if (e.code === 'EADDRINUSE' && left > 0) listen(port + 1, left - 1); else { console.error(e.message); process.exit(1); } });
   server.listen(port, '127.0.0.1', () => {
-    const url = 'http://localhost:' + port;
+    const url = 'http://localhost:' + port; process.send({ port });
     console.log('Giao diện chạy test: ' + url + '\n(Giữ cửa sổ này mở trong lúc chạy. Đóng cửa sổ = tắt tool.)');
     if (!process.argv.includes('--no-open')) {
       const cmd = process.platform === 'win32' ? 'start "" "' + url + '"' : process.platform === 'darwin' ? 'open "' + url + '"' : 'xdg-open "' + url + '" >/dev/null 2>&1';

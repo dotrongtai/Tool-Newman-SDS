@@ -1,0 +1,494 @@
+{
+ "loai": "easypos-uitest",
+ "version": 1,
+ "bien": {},
+ "keys": [
+  {
+   "key": "demo.login.o_tai_khoan",
+   "nhom": "Demo – Đăng nhập",
+   "moTa": "Ô Tên đăng nhập",
+   "tim": [
+    {
+     "by": "label",
+     "value": "Tên đăng nhập"
+    },
+    {
+     "by": "css",
+     "value": "#u"
+    }
+   ]
+  },
+  {
+   "key": "demo.login.o_mat_khau",
+   "nhom": "Demo – Đăng nhập",
+   "moTa": "Ô Mật khẩu",
+   "tim": [
+    {
+     "by": "label",
+     "value": "Mật khẩu"
+    },
+    {
+     "by": "css",
+     "value": "#p"
+    }
+   ]
+  },
+  {
+   "key": "demo.login.nut_dang_nhap",
+   "nhom": "Demo – Đăng nhập",
+   "moTa": "Nút Đăng nhập",
+   "tim": [
+    {
+     "by": "role",
+     "value": "button",
+     "name": "Đăng nhập",
+     "exact": true
+    },
+    {
+     "by": "css",
+     "value": "#f button[type=submit]"
+    }
+   ]
+  },
+  {
+   "key": "demo.login.thong_bao_loi",
+   "nhom": "Demo – Đăng nhập",
+   "moTa": "Dòng báo lỗi màu đỏ dưới ô mật khẩu",
+   "tim": [
+    {
+     "by": "css",
+     "value": "#err"
+    }
+   ]
+  },
+  {
+   "key": "demo.ban_hang.o_tim_mon",
+   "nhom": "Demo – Bán hàng",
+   "moTa": "Ô Tìm món (F1)",
+   "tim": [
+    {
+     "by": "placeholder",
+     "value": "Tìm món (F1)"
+    },
+    {
+     "by": "role",
+     "value": "searchbox",
+     "name": "Tìm món"
+    }
+   ]
+  },
+  {
+   "key": "demo.ban_hang.mon_theo_ten",
+   "nhom": "Demo – Bán hàng",
+   "moTa": "Ô món có tên = biến {{tenMon}} (1 key dùng cho mọi món)",
+   "tim": [
+    {
+     "by": "role",
+     "value": "button",
+     "name": "{{tenMon}}"
+    }
+   ]
+  },
+  {
+   "key": "demo.ban_hang.danh_sach_mon",
+   "nhom": "Demo – Bán hàng",
+   "moTa": "Các ô món đang hiện",
+   "tim": [
+    {
+     "by": "css",
+     "value": "#items .item"
+    }
+   ]
+  },
+  {
+   "key": "demo.gio_hang.khung",
+   "nhom": "Demo – Giỏ hàng",
+   "moTa": "Khung Đơn hàng bên phải",
+   "tim": [
+    {
+     "by": "role",
+     "value": "region",
+     "name": "Giỏ hàng"
+    },
+    {
+     "by": "css",
+     "value": "section[aria-label=\"Giỏ hàng\"]"
+    }
+   ]
+  },
+  {
+   "key": "demo.gio_hang.dong_mon",
+   "nhom": "Demo – Giỏ hàng",
+   "moTa": "Dòng món trong đơn",
+   "tim": [
+    {
+     "by": "css",
+     "value": ".row"
+    }
+   ],
+   "trong": "demo.gio_hang.khung"
+  },
+  {
+   "key": "demo.gio_hang.tong_tien",
+   "nhom": "Demo – Giỏ hàng",
+   "moTa": "Tổng tiền",
+   "tim": [
+    {
+     "by": "testid",
+     "value": "tong-tien"
+    },
+    {
+     "by": "css",
+     "value": "#total"
+    }
+   ]
+  },
+  {
+   "key": "demo.gio_hang.nut_thanh_toan",
+   "nhom": "Demo – Giỏ hàng",
+   "moTa": "Nút Thanh toán (F9)",
+   "tim": [
+    {
+     "by": "role",
+     "value": "button",
+     "name": "Thanh toán (F9)"
+    }
+   ],
+   "trong": "demo.gio_hang.khung"
+  },
+  {
+   "key": "demo.gio_hang.don_gan_nhat",
+   "nhom": "Demo – Giỏ hàng",
+   "moTa": "Dòng \"Đơn gần nhất\"",
+   "tim": [
+    {
+     "by": "css",
+     "value": "#last"
+    }
+   ]
+  },
+  {
+   "key": "demo.chung.thong_bao",
+   "nhom": "Demo – Chung",
+   "moTa": "Thông báo xanh góc dưới phải",
+   "tim": [
+    {
+     "by": "css",
+     "value": "#toast"
+    }
+   ]
+  }
+ ],
+ "cases": [
+  {
+   "id": "DEMO_KB_DANG_NHAP",
+   "ten": "Đăng nhập trang demo",
+   "nhom": "Demo",
+   "moTa": "Kịch bản con – các case khác gọi lại, không phải viết lại bước đăng nhập",
+   "mongMuon": "Vào được màn Bán hàng",
+   "con": true,
+   "tags": [
+    "demo"
+   ],
+   "buoc": [
+    {
+     "hd": "mo_trang",
+     "key": "",
+     "gt": "{{demoUrl}}",
+     "ghiChu": "",
+     "tat": false
+    },
+    {
+     "hd": "nhap",
+     "key": "demo.login.o_tai_khoan",
+     "gt": "demo",
+     "ghiChu": "",
+     "tat": false
+    },
+    {
+     "hd": "nhap",
+     "key": "demo.login.o_mat_khau",
+     "gt": "123456",
+     "ghiChu": "",
+     "tat": false
+    },
+    {
+     "hd": "bam",
+     "key": "demo.login.nut_dang_nhap",
+     "gt": "",
+     "ghiChu": "",
+     "tat": false
+    },
+    {
+     "hd": "cho_thay",
+     "key": "demo.ban_hang.o_tim_mon",
+     "gt": "",
+     "ghiChu": "",
+     "tat": false
+    }
+   ]
+  },
+  {
+   "id": "DEMO_01",
+   "ten": "Đăng nhập thành công",
+   "nhom": "Demo",
+   "moTa": "",
+   "mongMuon": "Vào màn Bán hàng, URL có /ban-hang",
+   "con": false,
+   "tags": [
+    "demo"
+   ],
+   "buoc": [
+    {
+     "hd": "goi_kich_ban",
+     "key": "demo.ban_hang.o_tim_mon",
+     "gt": "DEMO_KB_DANG_NHAP",
+     "ghiChu": "",
+     "tat": false
+    },
+    {
+     "hd": "kt_url",
+     "key": "",
+     "gt": "/ban-hang",
+     "ghiChu": "",
+     "tat": false
+    },
+    {
+     "hd": "kt_tieu_de",
+     "key": "",
+     "gt": "Bán hàng",
+     "ghiChu": "",
+     "tat": false
+    },
+    {
+     "hd": "kt_trang_co_chu",
+     "key": "",
+     "gt": "Xin chào, demo",
+     "ghiChu": "",
+     "tat": false
+    }
+   ]
+  },
+  {
+   "id": "DEMO_02",
+   "ten": "Đăng nhập sai mật khẩu",
+   "nhom": "Demo",
+   "moTa": "",
+   "mongMuon": "Báo lỗi, vẫn ở màn đăng nhập",
+   "con": false,
+   "tags": [
+    "demo"
+   ],
+   "buoc": [
+    {
+     "hd": "mo_trang",
+     "key": "",
+     "gt": "{{demoUrl}}",
+     "ghiChu": "",
+     "tat": false
+    },
+    {
+     "hd": "nhap",
+     "key": "demo.login.o_tai_khoan",
+     "gt": "demo",
+     "ghiChu": "",
+     "tat": false
+    },
+    {
+     "hd": "nhap",
+     "key": "demo.login.o_mat_khau",
+     "gt": "sai-mat-khau",
+     "ghiChu": "",
+     "tat": false
+    },
+    {
+     "hd": "bam",
+     "key": "demo.login.nut_dang_nhap",
+     "gt": "",
+     "ghiChu": "",
+     "tat": false
+    },
+    {
+     "hd": "kt_chu_bang",
+     "key": "demo.login.thong_bao_loi",
+     "gt": "Sai tài khoản hoặc mật khẩu",
+     "ghiChu": "",
+     "tat": false
+    },
+    {
+     "hd": "kt_khong_thay",
+     "key": "demo.ban_hang.o_tim_mon",
+     "gt": "",
+     "ghiChu": "",
+     "tat": false
+    }
+   ]
+  },
+  {
+   "id": "DEMO_03",
+   "ten": "Tìm và thêm 2 món vào đơn",
+   "nhom": "Demo",
+   "moTa": "",
+   "mongMuon": "Tổng tiền = 25.000 + 45.000 = 70.000 đ",
+   "con": false,
+   "tags": [
+    "demo"
+   ],
+   "buoc": [
+    {
+     "hd": "goi_kich_ban",
+     "key": "demo.ban_hang.o_tim_mon",
+     "gt": "DEMO_KB_DANG_NHAP",
+     "ghiChu": "",
+     "tat": false
+    },
+    {
+     "hd": "kt_bi_khoa",
+     "key": "demo.gio_hang.nut_thanh_toan",
+     "gt": "",
+     "ghiChu": "",
+     "tat": false
+    },
+    {
+     "hd": "go_phim",
+     "key": "demo.ban_hang.o_tim_mon",
+     "gt": "cà phê",
+     "ghiChu": "",
+     "tat": false
+    },
+    {
+     "hd": "kt_so_luong",
+     "key": "demo.ban_hang.danh_sach_mon",
+     "gt": "2",
+     "ghiChu": "",
+     "tat": false
+    },
+    {
+     "hd": "dat_bien",
+     "key": "",
+     "gt": "tenMon=Cà phê sữa",
+     "ghiChu": "",
+     "tat": false
+    },
+    {
+     "hd": "bam",
+     "key": "demo.ban_hang.mon_theo_ten",
+     "gt": "",
+     "ghiChu": "",
+     "tat": false
+    },
+    {
+     "hd": "xoa_o",
+     "key": "demo.ban_hang.o_tim_mon",
+     "gt": "",
+     "ghiChu": "",
+     "tat": false
+    },
+    {
+     "hd": "dat_bien",
+     "key": "",
+     "gt": "tenMon=Trà đào",
+     "ghiChu": "",
+     "tat": false
+    },
+    {
+     "hd": "bam",
+     "key": "demo.ban_hang.mon_theo_ten",
+     "gt": "",
+     "ghiChu": "",
+     "tat": false
+    },
+    {
+     "hd": "kt_so_luong",
+     "key": "demo.gio_hang.dong_mon",
+     "gt": "2",
+     "ghiChu": "",
+     "tat": false
+    },
+    {
+     "hd": "kt_chu_bang",
+     "key": "demo.gio_hang.tong_tien",
+     "gt": "70.000 đ",
+     "ghiChu": "",
+     "tat": false
+    }
+   ]
+  },
+  {
+   "id": "DEMO_04",
+   "ten": "Thanh toán bằng phím F9",
+   "nhom": "Demo",
+   "moTa": "",
+   "mongMuon": "Báo thành công và hiện mã đơn; đơn về trống",
+   "con": false,
+   "tags": [
+    "demo"
+   ],
+   "buoc": [
+    {
+     "hd": "goi_kich_ban",
+     "key": "demo.ban_hang.o_tim_mon",
+     "gt": "DEMO_KB_DANG_NHAP",
+     "ghiChu": "",
+     "tat": false
+    },
+    {
+     "hd": "dat_bien",
+     "key": "",
+     "gt": "tenMon=Bánh mì thịt",
+     "ghiChu": "",
+     "tat": false
+    },
+    {
+     "hd": "bam",
+     "key": "demo.ban_hang.mon_theo_ten",
+     "gt": "",
+     "ghiChu": "",
+     "tat": false
+    },
+    {
+     "hd": "nhan_phim",
+     "key": "",
+     "gt": "F9",
+     "ghiChu": "",
+     "tat": false
+    },
+    {
+     "hd": "kt_chu_chua",
+     "key": "demo.chung.thong_bao",
+     "gt": "Thanh toán thành công",
+     "ghiChu": "",
+     "tat": false
+    },
+    {
+     "hd": "luu_bien",
+     "key": "demo.gio_hang.don_gan_nhat",
+     "gt": "dongDon",
+     "ghiChu": "",
+     "tat": false
+    },
+    {
+     "hd": "kt_chu_chua",
+     "key": "demo.gio_hang.don_gan_nhat",
+     "gt": "HD",
+     "ghiChu": "",
+     "tat": false
+    },
+    {
+     "hd": "kt_chu_bang",
+     "key": "demo.gio_hang.tong_tien",
+     "gt": "0 đ",
+     "ghiChu": "",
+     "tat": false
+    },
+    {
+     "hd": "chup_anh",
+     "key": "",
+     "gt": "Sau khi thanh toán",
+     "ghiChu": "",
+     "tat": false
+    }
+   ]
+  }
+ ]
+}
