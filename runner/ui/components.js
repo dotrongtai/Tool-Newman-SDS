@@ -79,6 +79,15 @@
 
   const empty = (text, ic = 'flask', action = '') => `<div class="empty-state">${ICONS[ic] ? icon(ic, 'empty-state__icon') : `<span class="empty-state__icon" aria-hidden="true">${ic}</span>`}<span>${esc(text)}</span>${action}</div>`;
 
+  /** Đang tải: nói rõ đang làm gì, đặt ở đúng vùng dữ liệu */
+  const loading = text => `<div class="empty-state" role="status"><span class="spinner" aria-hidden="true"></span><span>${esc(text)}</span></div>`;
+
+  /** Khung lỗi tại chỗ: errorBox({ title, msg, fix, retry, action }) – retry là việc làm lại, trang bắt qua [data-retry] */
+  const errorBox = ({ title, msg = '', fix = '', retry = '', action = '' }) => `<div class="region-error">${alert('error', `<b>${esc(title)}</b> ${esc(msg)}${fix ? `<div>${esc(fix)}</div>` : ''}
+    ${retry || action ? `<div class="alert__acts">${retry ? btn({ label: 'Thử lại', icon: 'refresh', size: 'sm', attrs: { 'data-retry': retry } }) : ''}${action}</div>` : ''}`, 'alert')}</div>`;
+  /** Vùng phụ cùng trang với khung lỗi: chỉ ghi ngắn, không lặp lại nguyên nhân */
+  const notLoaded = () => '<p class="region-note">Chưa tải được dữ liệu.</p>';
+
   /** Ô số liệu (dashboard) – không bấm được */
   const kpi = ({ label, value, sub = '', tone = '', ic = '' }) =>
     `<div class="${cx('kpi', tone && 'kpi--' + tone)}">${ic ? `<span class="kpi__icon">${icon(ic)}</span>` : ''}<div class="kpi__body"><span class="kpi__label">${esc(label)}</span><span class="kpi__value">${esc(value)}</span>${sub ? `<span class="kpi__sub">${esc(sub)}</span>` : ''}</div></div>`;
@@ -250,6 +259,6 @@
     try { return await fn(); } finally { el.classList.remove('is-loading'); el.removeAttribute('aria-busy'); el.disabled = was; }
   }
 
-  global.C = { esc, attrs, cx, fmtMs, fmtSize, STATUS, ICONS, icon, btn, badge, method, http, dot, alert, empty, kpi, stat, chip, totals, miniBar, donut, legend, table, code,
+  global.C = { esc, attrs, cx, fmtMs, fmtSize, STATUS, ICONS, icon, btn, badge, method, http, dot, alert, empty, loading, errorBox, notLoaded, kpi, stat, chip, totals, miniBar, donut, legend, table, code,
     varRow, folderItem, defaultList, caseRow, runLabel, historyRow, reportRow, toast, confirmModal, drawer, tabs, initTabs, withLoading };
 })(window);

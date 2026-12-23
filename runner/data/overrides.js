@@ -5,7 +5,8 @@ const { OV_FILE, readJson } = require('./paths');
 
 // Lưu ở runner/sua-kiem-tra.json: { "<file collection>": { "<folder / ... / tên request>": { off: [tên kiểm tra], add: [{ kind, path, op, value }] } } }
 // Người dùng chỉ chọn và điền trên form; tool tự sinh script khi chạy. Collection gốc giữ nguyên, import lại không mất phần đã sửa.
-function loadOverridesAll() { try { return fs.existsSync(OV_FILE) ? readJson(OV_FILE) : {}; } catch (e) { return {}; } }
+// File hỏng thì báo lỗi, không coi như trống: coi như trống thì lần lưu sau ghi đè mất hết phần đã sửa.
+const loadOverridesAll = () => (fs.existsSync(OV_FILE) ? readJson(OV_FILE) || {} : {});
 const loadOverrides = colFile => loadOverridesAll()[colFile] || {};
 function saveOverrides(colFile, map) {
   const all = loadOverridesAll();

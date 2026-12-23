@@ -6,8 +6,11 @@
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
-  const { esc, attrs, cx, icon, btn, badge, alert, empty, stat, table, code, toast, confirmModal, drawer, withLoading, fmtMs } = window.C;
-  const call = async (url, opt) => { try { return await (await fetch(url, opt)).json(); } catch (e) { return { error: 'Không gọi được tool (cửa sổ chạy tool đã đóng?): ' + e.message }; } };
+  const { esc, attrs, cx, icon, btn, badge, alert, empty, loading, errorBox, notLoaded, stat, table, code, toast, confirmModal, drawer, withLoading, fmtMs } = window.C;
+  const call = async (url, opt) => {
+    try { return await (await fetch(url, opt || { signal: AbortSignal.timeout(30000) })).json(); }   // chỉ đọc dữ liệu thì chờ tối đa 30 giây
+    catch (e) { return { error: e.name === 'TimeoutError' ? 'Tool không trả lời sau 30 giây.' : 'Không gọi được tool (cửa sổ chay_test.bat đã đóng?).' }; }
+  };
   // gọi API, báo lỗi bằng toast; trả null khi lỗi. Riêng lỗi trùng phần tử (trung) trả về để nơi gọi hỏi người dùng
   async function post(name, body, el) {
     const r = await withLoading(el, () => call('/api/ui/' + name, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }));
@@ -16,11 +19,27 @@
   const opt = (v, label, cur) => `<option ${attrs({ value: v, selected: v === cur })}>${esc(label)}</option>`;
   const act = (name, i, ic, tip, x = {}) => btn(Object.assign({ icon: ic, tip, size: 'sm', variant: 'ghost', attrs: { 'data-act': name, 'data-i': i } }, x));
 
+  let lost = false;   // mất kết nối tới tool (app.js báo qua tool-event)
   let U = null, job = null, A = {};   // U: dữ liệu từ server, job: lượt chạy hiện tại, A: hành động theo id
   const running = () => !!(job && job.status === 'running');
+  // vùng dữ liệu của 4 trang; CHINH: vùng hiện khung lỗi kèm nút Thử lại
+  const VUNG = {
+    ukPick: 'Đang tải trạng thái trình duyệt...', ukList: 'Đang tải Kho Key...', ucList: 'Đang tải danh sách kịch bản...', ucEdit: 'Đang tải kịch bản...',
+    uvBox: 'Đang tải biến...', urList: 'Đang tải danh sách kịch bản...', urRows: 'Đang tải kết quả...', urHist: 'Đang tải kết quả phiên này...',
+  };
+  const CHINH = ['ukList', 'ucList', 'uvBox', 'urList'], NUT = ['ukAdd', 'ucAdd', 'ucSinh', 'ucImport'];
+  const khoaNut = on => NUT.map($).concat(...document.querySelectorAll('[data-ursel]')).forEach(b => { b.disabled = on; });
+  function veVung(msg) {   // msg trống: đang tải; có msg: tải lỗi
+    const fix = /^File /.test(msg) ? 'Sửa file đó trong thư mục ui-test rồi bấm Thử lại.' : 'Kiểm tra cửa sổ chay_test.bat còn mở rồi bấm Thử lại.';
+    const loi = errorBox({ title: 'Không tải được dữ liệu Test UI.', msg, fix, retry: 'ui' });
+    Object.entries(VUNG).forEach(([id, chu]) => { $(id).innerHTML = !msg ? loading(chu) : CHINH.includes(id) ? loi : notLoaded(); }); khoaNut(true);
+  }
+  document.addEventListener('click', e => { const b = e.target.closest('[data-retry=ui]'); if (b) withLoading(b, load); });
   async function load() {
-    const r = await call('/api/ui/state'); if (r.error) return toast('Test UI: ' + r.error, 'error', 12000);
-    U = r; job = r.job || job; A = Object.fromEntries(U.actions.map(a => [a.id, a])); render();
+    const cho = U ? 0 : setTimeout(() => veVung(''), 150), r = await call('/api/ui/state'); clearTimeout(cho);
+    if (r.error) { if (U) toast('Test UI: ' + r.error + ' Màn hình đang giữ dữ liệu cũ.', 'error', 12000); else veVung(r.error); return; }
+    if (!U) khoaNut(false);
+    U = r; job = r.job || null; A = Object.fromEntries(U.actions.map(a => [a.id, a])); render();
   }
   function render() { renderNav(); renderPick(); renderKeys(); renderCaseList(); if (!E) renderEditor(); if (!varsDirty) renderVars(); renderRun(); }
   function renderNav() {
@@ -58,6 +77,7 @@
     const r = await post('key/ra-soat', { ids }, b); if (!r) return; if (E && !E.dirty) E = null; await load(); toast(`Đã dọn ${r.n} chỗ trong Kho Key.`, 'success');
   });
   function renderKeys() {
+    if (!U) return;
     renderSoat();
     const g = $('ukGroup').value, groups = [...new Set(U.keys.map(k => k.nhom))].sort((a, b) => a.localeCompare(b, 'vi'));
     $('ukGroup').innerHTML = opt('', 'Mọi màn hình', g) + groups.map(x => opt(x, x, g)).join('');
@@ -143,6 +163,7 @@
   const blankStep = () => ({ hd: 'bam', key: '', gt: '', ghiChu: '', tat: false });
   const NEW = () => { let n = 1, id; do id = 'TC_UI_' + String(n++).padStart(3, '0'); while (U.cases.some(c => c.id === id)); return { id, ten: '', nhom: 'Chung', mongMuon: '', moTa: '', con: false, tags: [], buoc: [Object.assign(blankStep(), { hd: 'mo_trang', gt: U.vars.baseUrl ? '{{baseUrl}}' : '' })] }; };
   function renderCaseList() {
+    if (!U) return;
     const q = $('ucSearch').value.trim().toLowerCase(), list = U.cases.filter(c => !q || (c.id + ' ' + c.ten + ' ' + c.nhom).toLowerCase().includes(q));
     $('ucList').innerHTML = !U.cases.length ? empty('Chưa có kịch bản.', 'steps', sampleBtn()) : [...new Set(list.map(c => c.nhom))].map(g => `<div class="uit-group">${esc(g)}</div>` + list.filter(c => c.nhom === g).map(c =>
       `<button type="button" class="${cx('uit-item', E && E.old === c.id && 'is-active')}" data-id="${esc(c.id)}"><span class="u-grow u-wrap"><b class="u-sm">${esc(c.id)}</b><br><span class="u-sm">${esc(c.ten)}</span></span>${c.con ? badge('info', 'con', 'Kịch bản con, dùng lại trong kịch bản khác') : ''}${(U.errors[c.id] || []).length ? badge('warn', 'thiếu', U.errors[c.id].join('\n')) : ''}</button>`).join('')).join('') || empty('Không có kịch bản khớp.');
@@ -154,6 +175,7 @@
   $('ucAdd').onclick = () => openCase(NEW(), true);
 
   /* ---------------- sinh kịch bản từ kết quả test API ---------------- */
+  const MO_CHAY = '<a class="btn btn--sm btn--secondary" data-close href="#/runner">Mở Chạy test</a>';
   let G = null;   // { d: drawer, r: dữ liệu xem trước, khe: lựa chọn key người dùng đã đổi, bo: luồng bỏ tick }
   async function openGen() {
     if (!U) await load(); if (!U || !await canLeave()) return; if (E && E.dirty) { E = null; renderCaseList(); renderEditor(); }
@@ -166,7 +188,7 @@
   }
   const genPick = () => G.r.luong.filter(l => !G.bo.has(l.id) && l.tinhTrang !== 'da-sua');
   function drawGen() {
-    const r = G.r; if (!r.id) return G.d.set(empty('Chưa có kết quả test API nào. Chạy collection API trước, xong quay lại đây.', 'flask'));
+    const r = G.r; if (!r.id) return G.d.set(empty('Chưa có kết quả test API nào. Chạy collection API trước, xong quay lại đây.', 'flask', MO_CHAY));
     const src = `<div class="field"><label class="field__label" for="gSrc">Dựa vào lượt chạy API</label><select class="input" id="gSrc">${r.nguon.map(n => opt(n.id, `${n.ten} · ${new Date(n.at).toLocaleString('vi-VN')}`, r.id)).join('')}</select></div>`;
     if (!r.luong.length) return G.d.set(src + empty('Lượt chạy này không có đơn hàng nào PASS để dựa vào. Chọn lượt chạy khác.', 'flask'));
     const need = r.khe.filter(k => k.dung || k.tuyChon), miss = need.filter(k => !k.chon), picked = genPick();
@@ -235,7 +257,10 @@
       <div class="uit-step__acts">${act('up', i, 'chevron', 'Đưa lên', { cls: 'is-up', disabled: !i })}${act('down', i, 'chevron', 'Đưa xuống', { cls: 'is-down', disabled: i === n - 1 })}${act('ins', i, 'plus', 'Thêm bước bên dưới')}${act('dup', i, 'copy', 'Nhân đôi bước')}${act('off', i, s.tat ? 'eyeOff' : 'eye', s.tat ? 'Bật lại bước' : 'Tạm tắt bước')}${act('del', i, 'trash', 'Xoá bước')}</div></li>`;
   }
   function renderEditor() {
-    if (!E) { $('ucEdit').innerHTML = empty('Chọn một kịch bản bên trái, hoặc bấm Tạo kịch bản.', 'steps'); return; }
+    if (!E) {
+      const tao = btn({ label: 'Tạo kịch bản', icon: 'plus', size: 'sm', variant: 'secondary', attrs: { 'data-open': 'ucAdd' } });
+      $('ucEdit').innerHTML = empty('Chọn một kịch bản bên trái, hoặc tạo kịch bản mới.', 'steps', tao); return;
+    }
     const c = E.c, f = (id, label, k, ph, cls = '') => `<div class="field ${cls}"><label class="field__label" for="${id}">${label}</label><input class="input" id="${id}" data-c="${k}" value="${esc(k === 'tags' ? c.tags.join(', ') : c[k])}" placeholder="${esc(ph)}"></div>`;
     $('ucEdit').innerHTML = `<div class="card__head"><h2 class="card__title u-grow">${E.old ? esc(E.old) : 'Kịch bản mới'}</h2><span id="ueDirty">${E.dirty ? badge('warn', 'Chưa lưu') : ''}</span></div>
       <div class="uit-form">${f('ueId', 'Mã', 'id', 'TC_UI_001')}${f('ueNhom', 'Nhóm', 'nhom', 'Bán hàng')}${f('ueTags', 'Tag (cách nhau dấu phẩy)', 'tags', 'smoke')}${f('ueTen', 'Tên kịch bản', 'ten', 'Đăng nhập thành công', 'is-wide')}${f('ueMM', 'Kết quả mong muốn', 'mongMuon', 'Vào được màn Bán hàng', 'is-wide')}
@@ -306,7 +331,7 @@
   function renderRun() { renderRunList(); renderOpts(); renderResult(); renderActs(); }
   function renderActs() {
     const last = job && !running() && U.runs.find(r => r.id === job.id), none = !sel.size;
-    $('urActs').innerHTML = btn({ label: running() ? 'Đang chạy' : `Chạy ${sel.size || ''} kịch bản`.replace('  ', ' '), icon: 'play', variant: 'primary', disabled: running() || none, disabledReason: running() ? 'Đang có lượt chạy' : 'Tick ít nhất 1 kịch bản', attrs: { 'data-act': 'run' } }) + (running() ? btn({ label: 'Dừng', icon: 'stop', variant: 'danger', attrs: { 'data-act': 'stop' } }) : '')
+    $('urActs').innerHTML = btn({ label: running() ? 'Đang chạy' : `Chạy ${sel.size || ''} kịch bản`.replace('  ', ' '), icon: 'play', variant: 'primary', disabled: lost || running() || none, disabledReason: lost ? 'Mất kết nối tới tool – mở lại chay_test.bat' : running() ? 'Đang có lượt chạy' : 'Tick ít nhất 1 kịch bản', attrs: { 'data-act': 'run' } }) + (running() ? btn({ label: 'Dừng', icon: 'stop', variant: 'danger', attrs: { 'data-act': 'stop' } }) : '')
       + (last ? `<a class="btn" href="/api/ui/preview?run=${last.id}" target="_blank" rel="noopener">${icon('external', 'btn__icon')}<span>Xem báo cáo</span></a>` + (last.saved ? badge('pass', 'Đã lưu') : btn({ label: 'Lưu báo cáo', icon: 'save', attrs: { 'data-act': 'save', 'data-id': last.id } })) : '');
   }
   async function saveRun(id, el) { if (await post('save', { id: +id }, el)) { toast('Đã lưu báo cáo HTML + MD vào thư mục ketqua. Xem lại ở trang Báo cáo đã lưu.', 'success'); load(); } }
@@ -317,6 +342,7 @@
   });
   const shown = () => { const q = $('urSearch').value.trim().toLowerCase(); return U.cases.filter(c => !q || (c.id + ' ' + c.ten + ' ' + c.nhom + ' ' + c.tags.join(' ')).toLowerCase().includes(q)); };
   function renderRunList() {
+    if (!U) return;
     [...sel].forEach(id => { if (!U.cases.some(c => c.id === id)) sel.delete(id); }); const list = shown();
     $('urList').innerHTML = !U.cases.length ? empty('Chưa có kịch bản.', 'steps', sampleBtn()) : [...new Set(list.map(c => c.nhom))].map(g => `<div class="uit-group">${esc(g)}</div>` + list.filter(c => c.nhom === g).map(c => { const r = job && job.cases.find(x => x.id === c.id);
       return `<label class="uit-item"><input type="checkbox" value="${esc(c.id)}" ${sel.has(c.id) ? 'checked' : ''}><span class="u-grow u-wrap u-sm"><b>${esc(c.id)}</b> ${esc(c.ten)}</span>${r && ['pass', 'fail'].includes(r.status) ? stBadge(r.status) : c.con ? badge('info', 'con') : ''}</label>`; }).join('')).join('') || empty('Không có kịch bản khớp.');
@@ -367,7 +393,8 @@
   /* ---------------- sự kiện trực tiếp ---------------- */
   let rt = null; const soon = () => { if (!rt) rt = setTimeout(() => { rt = null; if (!U) return; renderResult(); renderRunList(); renderNav(); refreshSteps(); }, 150); };
   window.addEventListener('tool-event', ({ detail: m }) => {
-    if (m.t === 'ui-reconnect') { load(); return; } if (!U) return;
+    if (m.t === 'ui-lost') { lost = true; if (U) renderActs(); return; }
+    if (m.t === 'ui-reconnect') { lost = false; load(); return; } if (!U) return;
     const c = job && job.cases.find(x => x.id === (m.t === 'ui-case' ? m.c.id : m.id));
     if (m.t === 'ui-job') { job = m.job; renderRun(); renderNav(); }
     else if (m.t === 'ui-case' && c) { Object.assign(c, m.c, { steps: m.c.status === 'running' ? [] : c.steps }); soon(); }

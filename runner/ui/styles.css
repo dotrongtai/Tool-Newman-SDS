@@ -384,6 +384,17 @@ select.input { cursor: pointer; }
 .empty-state { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); padding: var(--sp-8) var(--sp-4); color: var(--c-text-muted); text-align: center; }
 .empty-state__icon { width: 2rem; height: 2rem; opacity: .6; }
 
+/* Khung lỗi tại chỗ, ghi chú ở vùng chưa tải được */
+.region-error { padding: var(--sp-4); }
+.region-note { margin: 0; padding: var(--sp-2) 0; color: var(--c-text-muted); font-size: var(--fs-sm); }
+.card--flush .region-note { padding: var(--sp-4); }
+.alert__acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-2); }
+.grid-kpi > .region-error, .grid-kpi > .empty-state, .kv > .empty-state, .kv > .region-note { grid-column: 1 / -1; }
+.grid-kpi > .region-error, .card:not(.card--flush) > .region-error, .drawer .region-error { padding: 0; }
+#donut > .empty-state { flex: 1 1 auto; }
+#fileErrors:not(:empty) { margin-bottom: var(--sp-4); }
+.app.is-uitest #fileErrors { display: none; }
+
 /* Toast */
 .toast-stack { position: fixed; z-index: var(--z-toast); right: var(--sp-4); bottom: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-2); max-width: min(26rem, calc(100vw - 2rem)); }
 .toast { display: flex; gap: var(--sp-2); align-items: flex-start; padding: .7rem .85rem; border-radius: var(--r-md); background: #111827; color: #f9fafb; box-shadow: var(--sh-lg);

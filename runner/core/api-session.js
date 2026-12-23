@@ -16,6 +16,7 @@ const { latestData, compareRep } = require('../report/compare');
 const { toHtml } = require('../report/api-html');
 const { buildReport, mergeReps, writeRep, folderCases } = require('../report/api-report');
 
+let fileErrors = [];   // file dữ liệu bị hỏng lúc đọc: { loai, file, msg, cach, chan } – chan: phải sửa xong mới chạy test được
 let cfg, col, envBase, secrets = {}, inputsAll = {}, setupEnv = null;
 const doneFolders = new Map();                 // folder đã chạy trong phiên này -> { totals, at }
 const inputsOf = () => inputsAll[cfg.environment] || {};
@@ -50,21 +51,53 @@ function unsaved(ketQuaUI) {
   return [n && n + ' kết quả chạy chưa lưu', pw && 'mật khẩu / token chưa tick "Ghi nhớ" (phải nhập lại)'].filter(Boolean);
 }
 
+const ghiLoi = (loai, file, e, cach, chan) => fileErrors.push({ loai, file, msg: e.message, cach, chan: !!chan });
+const CACH_CHON = 'Import lại file hoặc chọn file khác, hoặc sửa file rồi bấm Thử lại.';
+function docFile(loai, ten, trong, dung) {   // collection / environment hỏng: tool vẫn mở với dữ liệu trống và báo lỗi
+  if (!ten) return trong;
+  try { const j = readJson(path.join(AUTO, ten)); if (!j || !dung(j)) throw new Error(`File ${ten} không phải ${loai} của Postman.`); return j; }
+  catch (e) { ghiLoi(loai, ten, e, CACH_CHON, true); return trong; }
+}
+// file cài đặt đang hỏng thì cất bản hỏng vào runner/backup trước khi ghi bản mới
+function catBanHong(f) {
+  if (!fs.existsSync(f)) return false;
+  try { readJson(f); return false; }
+  catch (e) { const bk = path.join(HERE, 'backup'); fs.mkdirSync(bk, { recursive: true }); fs.copyFileSync(f, path.join(bk, path.basename(f) + '.' + Date.now() + '.hong')); return true; }
+}
+const hetLoi = loai => { fileErrors = fileErrors.filter(x => x.loai !== loai); };
+// đọc lại mỗi lần hỏi: người dùng có thể vừa sửa file bằng tay
+function loiKiemTra() {
+  try { loadOverrides(cfg.collection); return []; }
+  catch (e) {
+    return [{ loai: 'sua-kiem-tra', file: 'runner/sua-kiem-tra.json', msg: e.message, chan: true,
+      cach: 'File này giữ các kiểm tra bạn đã sửa. Tool không ghi đè và chưa cho chạy test. Sửa file, hoặc xoá file nếu không cần nữa, rồi bấm Thử lại.' }];
+  }
+}
+const moiLoi = () => fileErrors.concat(loiKiemTra());
+function chanFileHong(boQua) { const x = moiLoi().find(l => l.chan && l.loai !== boQua); if (x) throw bad(x.msg + ' ' + x.cach); }
+
 function loadAll() {
-  cfg = loadCfg();
-  col = cfg.collection ? readJson(path.join(AUTO, cfg.collection)) : { info: { name: '' }, item: [] };
-  envBase = cfg.environment ? readJson(path.join(AUTO, cfg.environment)) : { name: '', values: [] };
-  if (fs.existsSync(SECRET_FILE)) { try { secrets = Object.assign({}, readJson(SECRET_FILE), secrets); } catch (e) {} }
-  if (fs.existsSync(INPUT_FILE)) { try { inputsAll = readJson(INPUT_FILE); } catch (e) {} }
+  fileErrors = [];
+  try { cfg = loadCfg(); }
+  catch (e) {
+    ghiLoi('config', 'runner/config.json', e, 'Tool tạm tự chọn collection, environment và coi như chưa có folder chuẩn bị. Sửa file rồi bấm Thử lại, hoặc chọn lại trên giao diện.');
+    cfg = loadCfg({ boQuaFile: true });
+  }
+  col = docFile('collection', cfg.collection, { info: { name: '' }, item: [] }, j => Array.isArray(j.item));
+  envBase = docFile('environment', cfg.environment, { name: '', values: [] }, j => typeof j === 'object' && !Array.isArray(j));
+  try { if (fs.existsSync(SECRET_FILE)) secrets = Object.assign({}, readJson(SECRET_FILE), secrets); }
+  catch (e) { ghiLoi('mat-khau', 'runner/.secrets.json', e, 'Nhập lại mật khẩu / token ở trang Environments rồi bấm Lưu.'); }
+  try { if (fs.existsSync(INPUT_FILE)) inputsAll = readJson(INPUT_FILE) || {}; }
+  catch (e) { ghiLoi('bien', 'runner/.inputs.json', e, 'Sửa file rồi bấm Thử lại, hoặc nhập lại biến ở trang Environments rồi bấm Lưu.'); }
   doneFolders.clear();
 }
 // ghi config.json: giữ nguyên các khoá khác (defaultFolders...) đang có trong file
 function writeCfg() {
-  const f = CFG_FILE; let old = {};
-  try { if (fs.existsSync(f)) old = readJson(f); } catch (e) {}
+  const f = CFG_FILE, hong = catBanHong(f);
+  const old = !hong && fs.existsSync(f) ? readJson(f) : {};
   const out = Object.assign({}, old, { collection: cfg.collection, environment: cfg.environment });
   if (cfg.defaultFolders && Object.keys(cfg.defaultFolders).length) out.defaultFolders = cfg.defaultFolders; else delete out.defaultFolders;
-  fs.writeFileSync(f, JSON.stringify(out, null, 2));
+  fs.writeFileSync(f, JSON.stringify(out, null, 2)); hetLoi('config');
 }
 const defs = () => defaultFolders(col, cfg);   // { folders: [...theo thứ tự chạy], custom: người dùng đã tự chọn? }
 const isDefault = (f, list) => list.includes(f.name) || (!!f.parent && list.includes(f.parent));
@@ -94,7 +127,7 @@ function state() {
     folders: folders.map(f => Object.assign({}, f, { cases: counts[f.name] || 0, setup: isDefault(f, d.folders) })),
     dataFiles: listData(),
     defaultFolders: d.folders,
-    setup: setupInfo, job: job && publicJob(job), history,
+    setup: setupInfo, job: job && publicJob(job), history, fileErrors: moiLoi(),
   };
 }
 const publicJob = j => ({ id: j.id, kind: j.kind, label: j.label, folders: j.folders, total: j.total, done: j.cases.filter(c => c.final).length, status: j.status, startedAt: j.startedAt, endedAt: j.endedAt, totals: j.totals, cases: j.cases.map(slim), html: j.html, perFolder: j.perFolder, concurrency: j.concurrency, options: j.options, saved: (results.get(String(j.id)) || {}).saved || null });
@@ -150,6 +183,7 @@ function tally(j) {
 // ---- chạy SETUP ----
 async function runSetup() {
   if (job && job.status === 'running') throw new Error('Đang có lượt chạy, đợi xong hoặc bấm Dừng.');
+  chanFileHong();
   const miss = missing(); if (miss.length) throw new Error('Chưa nhập ' + miss.join(', '));
   if (!cfg.collection) throw new Error('Chưa có collection. Bấm 📂 Import để chọn file.');
   const setup = defs().folders;   // folder chạy mặc định, theo thứ tự người dùng chọn
@@ -194,6 +228,7 @@ const nmOpts = o => ({ iterations: o.iterations, dataFile: o.dataPath, delay: o.
 const pubOpts = o => { const r = Object.assign({}, o); delete r.dataPath; delete r.ovMap; return r; };
 async function runFolders(folders, concurrency, opts) {
   if (job && job.status === 'running') throw new Error('Đang có lượt chạy, đợi xong hoặc bấm Dừng.');
+  chanFileHong();
   if (!setupEnv && !defs().folders.length) {   // không có folder chạy mặc định: chạy thẳng với environment + biến đã nhập
     const miss = missing(); if (miss.length) throw new Error('Chưa nhập ' + miss.join(', '));
     setupEnv = fullEnv();
@@ -246,7 +281,7 @@ function caseDetail(jobId, key) {   // chi tiết request / response / assertion
 const topFolders = () => listFolders(col).filter(f => f.depth === 0).map(f => f.name);
 const getDefaults = () => Object.assign(defs(), { all: topFolders() });
 function setDefaults({ folders, reset }) {
-  chanKhiChay(); canCollection();
+  chanKhiChay(); canCollection(); chanFileHong('sua-kiem-tra');
   const next = Object.assign({}, cfg.defaultFolders);
   if (folders === null || reset) delete next[cfg.collection];   // bỏ hết: không chạy folder mặc định nào
   else {
@@ -268,7 +303,7 @@ function preview(id, folder) {
   return toHtml(r.rep, (folder ? 'Folder ' + folder : 'Kết quả chạy: ' + r.label) + (r.saved ? '' : ' (CHƯA LƯU)'), folder ? folderCases(r.rep, folder) : undefined);
 }
 function saveInputs({ values: vals = {}, remember }) {
-  chanKhiChay();
+  chanKhiChay(); chanFileHong('sua-kiem-tra');
   const mine = Object.assign({}, inputsOf());
   for (const f of fields()) {
     if (!(f.key in vals)) continue;
@@ -276,12 +311,12 @@ function saveInputs({ values: vals = {}, remember }) {
     if (f.secret) { if (v) secrets[f.key] = v; }
     else { const fv = ((envBase.values || []).find(x => x.key === f.key) || {}).value; if (v === String(fv === undefined || fv === null ? '' : fv)) delete mine[f.key]; else mine[f.key] = v; }   // chỉ lưu giá trị khác file environment
   }
-  inputsAll[cfg.environment] = mine; fs.writeFileSync(INPUT_FILE, JSON.stringify(inputsAll, null, 2));
+  inputsAll[cfg.environment] = mine; catBanHong(INPUT_FILE); fs.writeFileSync(INPUT_FILE, JSON.stringify(inputsAll, null, 2));
   if (remember) fs.writeFileSync(SECRET_FILE, JSON.stringify(secrets, null, 2));
   else if (fs.existsSync(SECRET_FILE)) fs.unlinkSync(SECRET_FILE);
-  resetSetup(); doneFolders.clear();
+  hetLoi('bien'); hetLoi('mat-khau'); resetSetup(); doneFolders.clear();
 }
-function forgetSecrets() { secrets = {}; if (fs.existsSync(SECRET_FILE)) fs.unlinkSync(SECRET_FILE); resetSetup(); doneFolders.clear(); }
+function forgetSecrets() { secrets = {}; if (fs.existsSync(SECRET_FILE)) fs.unlinkSync(SECRET_FILE); hetLoi('mat-khau'); resetSetup(); doneFolders.clear(); }
 function importFile({ kind, name: ten, content }) {
   chanKhiChay();
   if (!['collection', 'environment'].includes(kind)) throw bad('Sai loại file');

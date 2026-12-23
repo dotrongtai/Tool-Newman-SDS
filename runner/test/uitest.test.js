@@ -52,6 +52,43 @@ test('trên giao diện: mở trang Collections thì công tắc của folder đ
   assert.deepEqual(await bat.evaluateAll(x => x.filter(i => i.checked).map(i => i.dataset.def)), ['SETUP Chuẩn bị']); await p.close();
 });
 
+const TRANG = { dashboard: 'kpis', collections: 'colTree', environments: 'varsMain', runner: 'tree', history: 'hist', reports: 'reports', 'ui-keys': 'ukList', 'ui-cases': 'ucList', 'ui-vars': 'uvBox', 'ui-run': 'urList' };
+test('trên giao diện: 10 trang đều báo đang tải, tải lỗi thì có khung lỗi và nút Thử lại', async () => {
+  const p = await br.newPage(), errs = []; p.on('pageerror', e => errs.push(e.message)); let kieu = 'cham', tha = []; const DOC = /\/api\/(state|reports|ui\/state)$/;
+  await p.route(DOC, r => (kieu === 'loi' ? r.fulfill({ contentType: 'application/json', body: '{"error":"thử lỗi <b>"}' }) : kieu === 'cham' ? tha.push(r) : r.continue()));
+  const xem = async (id, fn) => { await p.evaluate(x => { location.hash = '#/' + x; }, id); await fn(p.locator('#' + TRANG[id]), id); };
+  await p.goto(base + '/#/dashboard'); for (const id of Object.keys(TRANG)) await xem(id, o => o.getByText(/^Đang tải .+\.\.\.$/).waitFor());
+  assert.equal(await p.locator('#btnRun').isDisabled(), true); assert.equal(await p.locator('#ucAdd').isDisabled(), true);
+  await p.locator('#histSearch').evaluate(i => { i.value = 'x'; i.dispatchEvent(new Event('input')); }); await p.locator('#ukSearch').evaluate(i => i.dispatchEvent(new Event('input')));   // gõ lúc chưa tải xong không được lỗi
+  kieu = 'loi'; await Promise.all(tha.map(r => r.fulfill({ contentType: 'application/json', body: '{"error":"thử lỗi <b>"}' })));
+  for (const id of Object.keys(TRANG)) await xem(id, async o => { await o.getByText('thử lỗi <b>').waitFor(); assert.equal(await o.getByRole('button', { name: 'Thử lại' }).count(), 1, id); });
+  for (const id of ['dashboard', 'reports', 'ui-keys']) {   // reports và ui-keys tự tải lại mỗi lần mở trang: đợi lần đó báo lỗi xong mới thử nút
+    kieu = 'loi'; const tai = { reports: '/api/reports', 'ui-keys': '/api/ui/state' }[id], xong = tai && p.waitForResponse(r => r.url().endsWith(tai)); await p.evaluate(x => { location.hash = '#/' + x; }, id); await xong;
+    kieu = 'dung'; const o = p.locator('#' + TRANG[id]); await o.getByRole('button', { name: 'Thử lại' }).click(); await o.getByRole('button', { name: 'Thử lại' }).waitFor({ state: 'detached' });
+  }
+  for (const id of Object.keys(TRANG)) await xem(id, async o => { await o.getByRole('button', { name: 'Thử lại' }).waitFor({ state: 'detached' }); assert.ok((await o.innerText()).trim(), id); });
+  assert.equal(await p.locator('#ucAdd').isDisabled(), false); assert.deepEqual(errs, []); await p.close();
+});
+
+test('trên giao diện: mất kết nối thì khoá nút Chạy; tool mở lại thì tự tải lại, giữ phần đang nhập', async () => {
+  const bat = () => new Promise((res, rej) => { const x = spawn(process.execPath, ['server.js', '--no-open'], { cwd: RUN, env: Object.assign({}, env, { PORT: '18775' }) }); let o = ''; x.stdout.on('data', d => { o += d; if (/localhost:18775/.test(o)) res(x); }); x.on('exit', () => rej(new Error(o))); });
+  const tat = x => new Promise(r => { x.once('exit', r); x.kill(); }), goc = 'http://localhost:18775', B = require('./be-gia'); let x = await bat(); const p = await br.newPage(), errs = []; p.on('pageerror', e => errs.push(e.message));
+  try {
+    for (const [kind, name, d] of [['collection', 'mau', B.collection()], ['environment', 'gia', B.environment('http://127.0.0.1:9')]]) await fetch(goc + '/api/import', { method: 'POST', body: JSON.stringify({ kind, name, content: JSON.stringify(d) }) });
+    await p.goto(goc + '/#/environments'); const o = p.locator('#varsMain input[type=password]').first(); await o.fill('dang-nhap-do');
+    await p.goto(goc + '/#/ui-cases'); await p.locator('#ucAdd').click(); await p.getByLabel('Tên kịch bản').fill('Đang viết dở');
+    await tat(x); await p.getByText('Mất kết nối – mở lại chay_test.bat').waitFor(); assert.equal(await p.locator('#btnRun').isDisabled(), true); assert.match(await p.locator('#btnRun').getAttribute('title'), /Mất kết nối/);
+    x = await bat(); await p.getByText('Đã kết nối lại và tải lại dữ liệu.').waitFor({ timeout: 20000 });
+    assert.equal(await p.getByLabel('Tên kịch bản').inputValue(), 'Đang viết dở'); assert.equal(await o.inputValue(), 'dang-nhap-do'); assert.doesNotMatch(await p.locator('#btnRun').getAttribute('title'), /Mất kết nối/); assert.deepEqual(errs, []);
+  } finally { await p.close({ runBeforeUnload: false }); await tat(x); }
+});
+
+test('trên giao diện: file hỏng thì nêu tên file ở đầu trang, khoá nút Chạy; sửa xong bấm Thử lại là hết', async () => {
+  const f = path.join(RUN, 'sua-kiem-tra.json'), p = await br.newPage(); fs.writeFileSync(f, '{hỏng');
+  await p.goto(base + '/#/runner'); const k = p.locator('#fileErrors'); await k.getByText('File sua-kiem-tra.json sai cú pháp JSON').waitFor(); assert.match(await p.locator('#btnRun').getAttribute('title'), /sua-kiem-tra\.json đang lỗi/);
+  fs.unlinkSync(f); await k.getByRole('button', { name: 'Thử lại' }).click(); await k.getByRole('button', { name: 'Thử lại' }).waitFor({ state: 'detached' }); assert.equal(await k.innerText(), ''); await p.close();
+});
+
 test('trên giao diện: tự tạo kịch bản FAIL, thấy lý do và ảnh', async () => {
   await page.goto(base + '/#/ui-cases'); await page.locator('#ucAdd').click();
   await page.getByLabel('Tên kịch bản').fill('Kịch bản lỗi');

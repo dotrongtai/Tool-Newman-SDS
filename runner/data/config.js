@@ -5,9 +5,10 @@ const path = require('path');
 const { AUTO, CFG_FILE, readJson } = require('./paths');
 
 // ---------------- cấu hình ----------------
-function loadCfg() {
+// boQuaFile: config.json hỏng thì bỏ qua file đó, tự chọn collection / environment như khi chưa cấu hình
+function loadCfg({ boQuaFile } = {}) {
   let cfg = { collection: '', environment: '' };
-  if (fs.existsSync(CFG_FILE)) cfg = Object.assign(cfg, readJson(CFG_FILE));
+  if (!boQuaFile && fs.existsSync(CFG_FILE)) cfg = Object.assign(cfg, readJson(CFG_FILE));
   const files = fs.readdirSync(AUTO);
   if (!cfg.collection || !fs.existsSync(path.join(AUTO, cfg.collection))) {
     cfg.collection = files.find(f => /easypos_banhang_core.*\.postman_collection\.json$/i.test(f)) || files.find(f => /\.postman_collection\.json$/i.test(f)) || '';

@@ -73,5 +73,11 @@ node run_folder.js --all
 node run_folder.js --folder "BH_19" --mac-dinh "SETUP_01,SP_SETUP"   # thay danh sách folder chuẩn bị một lần; --no-setup để bỏ hẳn
 ```
 
+## Khi tool báo lỗi
+- **Khung đỏ "Không tải được dữ liệu":** xem cửa sổ `chay_test.bat` còn mở không, rồi bấm **Thử lại**.
+- **"Mất kết nối – mở lại chay_test.bat":** mở lại `chay_test.bat`. Trang đang mở tự tải lại dữ liệu và giữ phần bạn đang nhập. Kết quả chạy chưa lưu trước đó thì không còn.
+- **"File ... sai cú pháp JSON":** tool vẫn mở nhưng khoá nút Chạy. Với collection / environment thì import lại hoặc chọn file khác. Với `sua-kiem-tra.json` (kiểm tra bạn đã sửa) thì sửa file, hoặc xoá file nếu không cần nữa, rồi bấm **Thử lại**. Tool không ghi đè file này khi nó đang hỏng.
+- `config.json`, `.inputs.json` hỏng: tool cất bản hỏng vào `runner\backup` (đuôi `.hong`) rồi mới ghi bản mới.
+
 ## Đổi file collection / environment
 Chọn ở bước 1 (tool tự ghi `runner\config.json`). Đổi tài khoản / công ty / id dữ liệu: sửa ngay ở bước 2 (lưu riêng trong `runner\.inputs.json`, không sửa file environment chung).

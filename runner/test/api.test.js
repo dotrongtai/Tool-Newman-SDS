@@ -167,6 +167,38 @@ test('mọi phép so sánh trên form cho kết quả đúng', async () => {
   assert.equal(chay({ kind: 'header', path: 'X', op: 'chứa', value: 'b' }), true); assert.equal(chay({ kind: 'header', path: 'Y', op: 'có', value: '' }), false); assert.equal(chay({ kind: 'body', op: 'không chứa', value: 'chào' }), false);
 });
 
+test('sua-kiem-tra.json hỏng: báo tên file, chặn chạy, không ghi đè; sửa xong thì chạy lại được', async () => {
+  const f = path.join(RUN, 'sua-kiem-tra.json'), cu = fs.existsSync(f) ? fs.readFileSync(f) : null, hong = '{\n  "a.json": { "r": { "off": ["x"] } },\n}';
+  fs.writeFileSync(f, hong); const s = await get('/api/state'), l = s.fileErrors;
+  assert.deepEqual(l.map(x => [x.loai, x.chan]), [['sua-kiem-tra', true]]); assert.match(l[0].msg, /File sua-kiem-tra\.json sai cú pháp JSON/);
+  for (const b of [{ key: 'TAO Tạo đơn / T01', off: ['x'], add: [] }, { clearAll: true }]) assert.match((await post('/api/overrides', b)).error, /sua-kiem-tra\.json/);
+  assert.match((await get('/api/overrides')).error, /sua-kiem-tra\.json/); assert.equal(fs.readFileSync(f, 'utf8'), hong, 'không được ghi đè file đang hỏng');
+  const tu = events.length; await post('/api/run', { folders: ['TAO Tạo đơn'] }); await until(() => events.slice(tu).find(e => e.t === 'log' && /sua-kiem-tra\.json/.test(e.msg)), 'chặn chạy');
+  await post('/api/setup'); assert.notEqual((await get('/api/state')).setup.status, 'running'); assert.equal(events.slice(tu).filter(e => e.t === 'job').length, 0);
+  if (cu) fs.writeFileSync(f, cu); else fs.unlinkSync(f);
+  assert.deepEqual((await get('/api/state')).fileErrors, []); assert.equal((await run(['DOI Lúc được lúc không'])).status, 'done');
+});
+
+test('collection / environment / config.json hỏng: tool vẫn mở, nêu tên file, chọn hoặc import lại thì hết lỗi', async () => {
+  const cot = path.join(tmp, 'hong'), chay = path.join(cot, 'runner'); fs.cpSync(RUN, chay, { recursive: true, filter: x => !SKIP.test(path.relative(RUN, x)) });
+  fs.symlinkSync(path.join(SRC, 'node_modules'), path.join(chay, 'node_modules'), 'junction');
+  const ghi = (n, c) => fs.writeFileSync(path.join(cot, n), c), cfg = path.join(chay, 'config.json'), mk = 'MatKhau-Bi-Mat';
+  ghi('a.postman_collection.json', '{"info":{"name":"a"},"item":['); ghi('b.postman_environment.json', `{"values":[{"key":"password","value":"${mk}"},]}`); ghi('c.postman_collection.json', '\uFEFF' + JSON.stringify(B.collection()));
+  fs.writeFileSync(cfg, '{ "collection": "a.postman_collection.json", '); fs.writeFileSync(path.join(chay, '.inputs.json'), '{hỏng');
+  const p = spawn(process.execPath, ['server.js', '--no-open'], { cwd: chay, env: Object.assign({}, ENV, { EASYPOS_DATA_DIR: cot, PORT: '18795' }) }), dong = new Promise(r => p.once('exit', r));
+  try {
+    const goc = await new Promise((res, rej) => { let o = ''; p.stdout.on('data', d => { o += d; const m = o.match(/http:\/\/localhost:\d+/); if (m) res(m[0]); }); p.on('exit', () => rej(new Error('Tool không mở được: ' + o))); });
+    const goi = (u, b) => fetch(goc + u, b && { method: 'POST', body: JSON.stringify(b) }).then(r => r.json()), loai = s => s.fileErrors.map(x => x.loai).sort();
+    let s = await goi('/api/state'); assert.deepEqual(loai(s), ['bien', 'collection', 'config', 'environment']); assert.ok(s.fileErrors.every(x => x.cach && /File .+ sai cú pháp JSON/.test(x.msg)));
+    assert.ok(!JSON.stringify(s).includes(mk), 'thông báo lỗi không được chép nội dung file'); assert.deepEqual(s.folders, []);
+    assert.match((await goi('/api/inputs', { values: {} })).error, /sai cú pháp JSON/); assert.match((await goi('/api/default-folders', { folders: [] })).error, /sai cú pháp JSON/);
+    s = await goi('/api/select', { collection: 'c.postman_collection.json' }); assert.deepEqual(loai(s), ['bien', 'environment']); assert.ok(s.folders.length, 'đọc được file có BOM');
+    assert.ok(fs.readdirSync(path.join(chay, 'backup')).some(x => /^config\.json\.\d+\.hong$/.test(x)), 'cất bản config.json hỏng trước khi ghi');
+    s = await goi('/api/import', { kind: 'environment', name: 'b', content: JSON.stringify(B.environment(beUrl)) }); assert.deepEqual(loai(s), ['bien']);
+    s = await goi('/api/inputs', { values: { userID: 'u' } }); assert.deepEqual(loai(s), []); assert.ok(fs.readdirSync(path.join(chay, 'backup')).some(x => /^\.inputs\.json\.\d+\.hong$/.test(x)));
+  } finally { p.kill(); await dong; }
+});
+
 test('ghi nhớ và xoá mật khẩu', async () => {
   await post('/api/inputs', { values: { password: B.MAT_KHAU }, remember: true }); assert.equal(JSON.parse(fs.readFileSync(path.join(RUN, '.secrets.json'))).password, B.MAT_KHAU);
   assert.deepEqual((await post('/api/reload')).missingSecrets, []);
