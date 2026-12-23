@@ -79,7 +79,7 @@
     const b = e.target.closest('[data-act]'); if (!b) return; const k = U.keys.find(x => x.key === b.dataset.key);
     if (b.dataset.act === 'edit') return keyForm(k, k.key);
     if (b.dataset.act === 'test') { const r = await post('key/test', { key: k }, b); if (r) toast(r.found ? `Tìm thấy "${k.key}" (đang viền xanh trên web). ${r.warn}` : r.warn, r.found ? 'success' : 'error', 9000); return; }
-    if (await confirmModal({ title: 'Xoá key ' + k.key + '?', body: 'Key sẽ bị xoá khỏi kho.', okLabel: 'Xoá', danger: true }) && await post('key/delete', { key: k.key })) { toast('Đã xoá key.', 'success'); load(); }
+    if (await confirmModal({ title: 'Xoá key ' + k.key + '?', body: 'Key sẽ bị xoá khỏi kho.', okLabel: 'Xoá key', danger: true }) && await post('key/delete', { key: k.key })) { toast('Đã xoá key.', 'success'); load(); }
   });
 
   let KF = null;   // form key đang mở: { d: drawer, k, old, sug, then }
@@ -267,7 +267,7 @@
     if (a === 'savecase') { const r = await saveCase(b); if (r) toast(r.warnings.length ? 'Đã lưu, còn thiếu: ' + r.warnings[0] : 'Đã lưu kịch bản.', r.warnings.length ? '' : 'success'); return; }
     if (a === 'trial') { const r = await saveCase(b); if (!r) return; if (r.warnings.length) return toast('Chưa chạy được: ' + r.warnings[0], 'error'); const x = await post('run', { ids: [E.old], opts: { headless: false } }); if (x) { E.trial = x.id; refreshSteps(); } return; }
     if (a === 'dupcase') { const c = JSON.parse(JSON.stringify(E.c)); let n = 2; while (U.cases.some(x => x.id === E.c.id + '_' + n)) n++; c.id = E.c.id + '_' + n; c.ten += ' (bản sao)'; return openCase(c, true); }
-    if (a === 'delcase') { if (await confirmModal({ title: 'Xoá kịch bản ' + E.old + '?', body: 'Không khôi phục lại được.', okLabel: 'Xoá', danger: true }) && await post('case/delete', { id: E.old })) { E = null; toast('Đã xoá kịch bản.', 'success'); load(); } return; }
+    if (a === 'delcase') { if (await confirmModal({ title: 'Xoá kịch bản ' + E.old + '?', body: 'Không khôi phục lại được.', okLabel: 'Xoá kịch bản', danger: true }) && await post('case/delete', { id: E.old })) { E = null; toast('Đã xoá kịch bản.', 'success'); load(); } return; }
     if (a === 'add') l.push(blankStep()); else if (a === 'ins') l.splice(i + 1, 0, blankStep()); else if (a === 'dup') l.splice(i + 1, 0, Object.assign({}, l[i])); else if (a === 'off') l[i].tat = !l[i].tat; else if (a === 'del') l.splice(i, 1);
     else if (a === 'up' || a === 'down') { const j = a === 'up' ? i - 1 : i + 1; [l[i], l[j]] = [l[j], l[i]]; } else return;
     if (a !== 'off') E.trial = null; dirty(); renderEditor();
@@ -307,9 +307,9 @@
   function renderActs() {
     const last = job && !running() && U.runs.find(r => r.id === job.id), none = !sel.size;
     $('urActs').innerHTML = btn({ label: running() ? 'Đang chạy' : `Chạy ${sel.size || ''} kịch bản`.replace('  ', ' '), icon: 'play', variant: 'primary', disabled: running() || none, disabledReason: running() ? 'Đang có lượt chạy' : 'Tick ít nhất 1 kịch bản', attrs: { 'data-act': 'run' } }) + (running() ? btn({ label: 'Dừng', icon: 'stop', variant: 'danger', attrs: { 'data-act': 'stop' } }) : '')
-      + (last ? `<a class="btn" href="/api/ui/preview?run=${last.id}" target="_blank" rel="noopener">${icon('external', 'btn__icon')}<span>Xem báo cáo</span></a>` + (last.saved ? badge('pass', 'Đã lưu') : btn({ label: 'Lưu kết quả', icon: 'save', attrs: { 'data-act': 'save', 'data-id': last.id } })) : '');
+      + (last ? `<a class="btn" href="/api/ui/preview?run=${last.id}" target="_blank" rel="noopener">${icon('external', 'btn__icon')}<span>Xem báo cáo</span></a>` + (last.saved ? badge('pass', 'Đã lưu') : btn({ label: 'Lưu báo cáo', icon: 'save', attrs: { 'data-act': 'save', 'data-id': last.id } })) : '');
   }
-  async function saveRun(id, el) { if (await post('save', { id: +id }, el)) { toast('Đã lưu báo cáo HTML + MD vào thư mục ketqua. Xem lại ở trang Báo cáo.', 'success'); load(); } }
+  async function saveRun(id, el) { if (await post('save', { id: +id }, el)) { toast('Đã lưu báo cáo HTML + MD vào thư mục ketqua. Xem lại ở trang Báo cáo đã lưu.', 'success'); load(); } }
   $('urActs').addEventListener('click', async e => {
     const b = e.target.closest('[data-act]'); if (!b) return;
     if (b.dataset.act === 'run') { fil = 'all'; const ids = U.cases.map(c => c.id).filter(id => sel.has(id)); await post('run', { ids }, b); }
@@ -347,7 +347,7 @@
     $('urRows').innerHTML = (job && job.error ? `<div style="padding:.75rem">${alert('error', esc(job.error), 'alert')}</div>` : '') + (tot ? table({ cls: 'uit-res table--flush', head: ['Kết quả', 'Kịch bản', 'Thời gian'], rows, emptyText: 'Không có kịch bản ở trạng thái này.' }) : empty('Chưa chạy lượt nào.', 'play'));
     $('urLoi').innerHTML = U.coLoi ? `<a class="btn btn--sm" href="/reports/loi-ui/tong-hop-loi.html" target="_blank" rel="noopener" title="Lỗi của mọi lần chạy, kèm ảnh lúc lỗi. Nằm trong thư mục ketqua/loi-ui">${icon('external', 'btn__icon')}<span>Tổng hợp case lỗi</span></a>` : '';
     $('urHist').innerHTML = U.runs.length ? U.runs.map(r => `<div class="uit-item" style="cursor:default"><span class="u-xs u-muted">${esc(new Date(r.at).toLocaleTimeString('vi-VN'))}</span><span class="u-grow u-sm u-wrap"><b>${esc(r.label)}</b> <span class="t-pass">PASS ${r.totals.pass}</span> · <span class="t-fail">FAIL ${r.totals.fail}</span></span>${r.loi ? `<a class="btn btn--sm btn--ghost" href="${esc(r.loi.html)}" target="_blank" rel="noopener" title="Đã tự lưu ${r.loi.n} case lỗi kèm ảnh">Case lỗi</a>` : ''}
-      <a class="btn btn--sm" href="${r.saved ? esc(r.saved.html) : '/api/ui/preview?run=' + r.id}" target="_blank" rel="noopener">HTML</a>${r.saved ? `<a class="btn btn--sm btn--ghost" href="${esc(r.saved.md)}" target="_blank" rel="noopener">MD</a>` : btn({ label: 'Lưu', size: 'sm', variant: 'secondary', attrs: { 'data-save-ui': r.id } })}</div>`).join('') : empty('Chưa có lượt chạy.', 'history');
+      <a class="btn btn--sm" href="${r.saved ? esc(r.saved.html) : '/api/ui/preview?run=' + r.id}" target="_blank" rel="noopener">HTML</a>${r.saved ? `<a class="btn btn--sm btn--ghost" href="${esc(r.saved.md)}" target="_blank" rel="noopener">MD</a>` : btn({ label: 'Lưu báo cáo', size: 'sm', variant: 'secondary', attrs: { 'data-save-ui': r.id } })}</div>`).join('') : empty('Chưa có lượt chạy.', 'history');
   }
   $('urHist').addEventListener('click', e => { const b = e.target.closest('[data-save-ui]'); if (b) saveRun(b.dataset.saveUi, b); });
   $('urStats').addEventListener('click', e => { const b = e.target.closest('[data-filter]'); if (b) { fil = b.dataset.filter; renderResult(); } });

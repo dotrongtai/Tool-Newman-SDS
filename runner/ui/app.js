@@ -7,7 +7,7 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const { esc, icon, btn, badge, method, http, alert, empty, kpi, stat, chip, totals, donut, legend, table, code, tabs, initTabs,
-    varRow, folderItem, defaultList, caseRow, historyRow, reportRow, toast, confirmModal, drawer, withLoading, fmtMs, STATUS } = window.C;
+    varRow, folderItem, defaultList, caseRow, runLabel, historyRow, reportRow, toast, confirmModal, drawer, withLoading, fmtMs, STATUS } = window.C;
   // nút hiện spinner trong lúc gọi API, xong thì tính lại trạng thái bật/tắt của mọi nút
   const busy = (el, fn) => withLoading(el, fn).finally(() => buttons());
 
@@ -33,7 +33,7 @@
   const running = () => !!(job && job.status === 'running');
 
   async function load() { S = await api.get('/api/state'); if (S.error) return toast('Không tải được trạng thái tool: ' + S.error, 'error', 15000); render(); if (S.job) setJob(S.job); else { renderStats(); renderDashboard(); } }
-  function render() { renderFiles(); renderDefaults(); renderVars(); renderSetup(); renderTree(); renderHist(); renderNav(); renderDashboard(); renderOpts(); buttons(); }
+  function render() { renderDefaults(); renderFiles(); renderVars(); renderSetup(); renderTree(); renderHist(); renderNav(); renderDashboard(); renderOpts(); buttons(); }
 
   /* ---------------- điều hướng (hash route) ---------------- */
   const ROUTES = ['dashboard', 'collections', 'environments', 'runner', 'history', 'reports', 'ui-keys', 'ui-cases', 'ui-vars', 'ui-run'];
@@ -95,7 +95,7 @@
       kpi({ label: 'FAIL', value: r ? t.fail || 0 : '—', tone: 'fail', ic: 'x' }),
       kpi({ label: 'BỎ QUA', value: r ? t.skip || 0 : '—', tone: 'skip', ic: 'chevron' }),
       kpi({ label: 'THĂM DÒ', value: r ? t.probe || 0 : '—', tone: 'probe', ic: 'search' }),
-      kpi({ label: 'Tỉ lệ pass', value: rate == null ? '—' : rate + '%', tone: rate == null ? '' : rate >= 90 ? 'pass' : rate >= 70 ? 'probe' : 'fail', ic: 'dashboard' }),
+      kpi({ label: 'Tỉ lệ pass', value: rate == null ? '—' : rate + '%', tone: rate == null ? '' : rate >= 90 ? 'pass' : rate >= 70 ? 'warn' : 'fail', ic: 'dashboard' }),
       kpi({ label: 'Thời gian', value: r ? fmtMs(r.ms) : '—', sub: r && r.live ? 'đang chạy...' : '', ic: 'history' }),
     ].join('');
     $('dashJob').textContent = r ? r.label : 'Chưa có lần chạy'; $('dashJob').title = r ? r.label : '';
@@ -104,8 +104,8 @@
     const steps = [
       ['files', 'Import collection & environment', S.collection && S.environment ? `${esc(S.collectionName || S.collection)}` : 'Kéo thả file Postman export vào trang Collections', 'collections', 'Mở Collections'],
       ['vars', 'Điền biến', p.block ? 'Thiếu: ' + esc(S.missingSecrets.join(', ')) : p.emptyReq ? 'Còn trống: ' + esc(S.emptyRequired.join(', ')) : 'Đủ biến cần thiết', 'environments', 'Điền biến'],
-      ['setup', 'Chạy folder mặc định', !(S.defaultFolders || []).length ? 'Không có folder mặc định – chạy thẳng' : { ok: 'Đã chạy xong – sẵn sàng Run', warn: 'Có lỗi – xem báo cáo', run: 'Đang chạy...' }[p.setup] || esc(S.defaultFolders.map(x => x.split(' ')[0]).join(' → ')), 'collections', 'Chọn folder'],
-      ['run', 'Chọn folder & Run', { ok: 'Lần chạy gần nhất không có FAIL', warn: 'Lần chạy gần nhất có FAIL', run: 'Đang chạy...' }[p.run] || 'Chọn folder ở trang Chạy test', 'runner', 'Mở Runner'],
+      ['setup', 'Chạy folder chuẩn bị', !(S.defaultFolders || []).length ? 'Không có folder chuẩn bị – chạy thẳng' : { ok: 'Đã chạy xong – sẵn sàng chạy test', warn: 'Có lỗi – xem báo cáo', run: 'Đang chạy...' }[p.setup] || esc(S.defaultFolders.map(x => x.split(' ')[0]).join(' → ')), 'collections', 'Chọn folder'],
+      ['run', 'Chọn folder và chạy', { ok: 'Lần chạy gần nhất không có FAIL', warn: 'Lần chạy gần nhất có FAIL', run: 'Đang chạy...' }[p.run] || 'Chọn folder ở trang Chạy test', 'runner', 'Mở Chạy test'],
     ];
     $('checklist').innerHTML = steps.map(([k, title, sub, to, label], i) => { const s = p[k]; return `<li class="checklist__item is-${s}">
       <span class="checklist__mark">${mark(s) || i + 1}</span><span class="checklist__text"><b>${title}</b><span class="u-wrap">${sub}</span></span>
@@ -171,7 +171,7 @@
     const r = await busy(el, () => api.post('/api/default-folders', body)); if (r.error) return toast(r.error, 'error');
     S = r; dirty = false; render(); toast(msg, 'success');
   }
-  $('btnDefSave').onclick = e => saveDefaults({ folders: draft }, e.currentTarget, draft.length ? 'Đã lưu folder chạy mặc định. Bấm "Chạy mặc định" trước khi Run.' : 'Đã lưu: không chạy folder mặc định – Run sẽ chạy thẳng.');
+  $('btnDefSave').onclick = e => saveDefaults({ folders: draft }, e.currentTarget, draft.length ? 'Đã lưu folder chuẩn bị. Bấm "Chạy folder chuẩn bị" trước khi chạy test.' : 'Đã lưu: không có folder chuẩn bị – bấm Chạy là chạy thẳng.');
   $('btnDefReset').onclick = () => { setDraft([]); toast('Đã bỏ chọn tất cả – bấm Lưu để áp dụng.'); };
 
   /* ---------------- Environments & Biến ---------------- */
@@ -191,7 +191,7 @@
       filterVars();
     }
     const w = [];
-    if (block) w.push(alert('error', `Thiếu <b>${S.missingSecrets.map(esc).join(', ')}</b> – chưa chạy SETUP được.`, 'alert'));
+    if (block) w.push(alert('error', `Thiếu <b>${S.missingSecrets.map(esc).join(', ')}</b> – chưa chạy folder chuẩn bị được.`, 'alert'));
     if (emptyReq) w.push(alert('warn', `Biến bắt buộc còn trống: <b>${S.emptyRequired.map(esc).join(', ')}</b>. Vẫn chạy được, nhưng case dùng các biến này sẽ lỗi.`, 'alert'));
     if ((S.envWarnings || []).length) w.push(alert('warn', `File <b>${esc(S.environment)}</b> đang chứa giá trị cho <b>${S.envWarnings.map(esc).join(', ')}</b>. Đừng đưa file này lên GitHub.`, 'lock'));
     $('envWarn').innerHTML = w.join('');
@@ -213,12 +213,12 @@
     S = r; varsSig = ''; cases = new Map(); render(); renderRows(); renderStats();
     if (r.missingSecrets.length) return toast('Còn thiếu: ' + r.missingSecrets.join(', '), 'error');
     if (!andSetup) return toast('Đã lưu biến.', 'success');
-    startSetup(); toast('Đã lưu biến, đang chạy folder mặc định...');
+    startSetup(); toast('Đã lưu biến, đang chạy folder chuẩn bị...');
   }
   $('btnSaveVars').onclick = e => saveVars(true, e.currentTarget);
   $('btnSaveOnly').onclick = e => saveVars(false, e.currentTarget);
   $('btnForget').onclick = async e => {
-    const ok = await confirmModal({ title: 'Xoá mật khẩu đã lưu?', body: 'Mật khẩu / token lưu trên máy này (runner/.secrets.json) sẽ bị xoá. Lần sau cần nhập lại.', okLabel: 'Xoá', danger: true });
+    const ok = await confirmModal({ title: 'Xoá mật khẩu đã lưu?', body: 'Mật khẩu / token lưu trên máy này (runner/.secrets.json) sẽ bị xoá. Lần sau cần nhập lại.', okLabel: 'Xoá mật khẩu', danger: true });
     if (!ok) return; const el = e.target.closest('button');
     S = await busy(el, () => api.post('/api/forget')); varsSig = ''; render(); toast('Đã xoá mật khẩu đã lưu.', 'success');
   };
@@ -226,17 +226,17 @@
   /* ---------------- SETUP ---------------- */
   function renderSetup() {
     const st = S.setup || { status: 'idle' }, need = S.missingSecrets.length > 0;
-    const m = { idle: ['idle', 'Chưa chạy'], running: ['running', 'Đang chạy'], done: ['pass', 'Sẵn sàng'], failed: ['fail', 'SETUP lỗi'] };
+    const m = { idle: ['idle', 'Chưa chạy'], running: ['running', 'Đang chạy'], done: ['pass', 'Sẵn sàng'], failed: ['fail', 'Có lỗi'] };
     const [b, t] = need ? ['fail', 'Thiếu biến'] : (m[st.status] || m.idle);
     $('setupBadge').innerHTML = st.status === 'running' ? `<span class="badge badge--running"><span class="spinner" aria-hidden="true"></span> ${t}</span>` : badge(b, t);
     const setupFolders = S.defaultFolders || [];
     $('setupBody').innerHTML = `
-      <div class="u-sm u-muted u-wrap">${setupFolders.length ? 'Chạy: ' + setupFolders.map(x => `<code>${esc(x)}</code>`).join(' → ') : 'Không có folder chạy mặc định – Run dùng thẳng environment + biến đã nhập.'} <a href="#/collections">Đổi</a></div>
+      <div class="u-sm u-muted u-wrap">${setupFolders.length ? 'Chạy: ' + setupFolders.map(x => `<code>${esc(x)}</code>`).join(' → ') : 'Không có folder chuẩn bị – test chạy thẳng với environment + biến đã nhập.'} <a href="#/collections">Đổi</a></div>
       ${st.totals ? `<div class="u-sm">${totals(st.totals)} <span class="u-muted">· ${esc(st.at || '')}</span></div>` : ''}
       ${st.error ? alert('error', esc(st.error), 'alert') : ''}
-      ${st.status === 'failed' && !st.error ? alert('error', 'SETUP có case FAIL – các folder sau có thể lỗi theo. Mở báo cáo SETUP để xem bước hỏng.', 'alert') : ''}
-      <div class="row">${st.html ? `<a class="btn btn--sm" href="${esc(st.html)}" target="_blank" rel="noopener" title="Mở báo cáo SETUP trong tab mới">${icon('external', 'btn__icon')}<span>Báo cáo SETUP</span></a>` : ''}
-        <span class="u-muted u-xs">Chạy bằng nút <b>Chạy mặc định</b> trên thanh trên cùng.</span></div>`;
+      ${st.status === 'failed' && !st.error ? alert('error', 'Folder chuẩn bị có case FAIL – các folder sau có thể lỗi theo. Mở báo cáo folder chuẩn bị để xem bước hỏng.', 'alert') : ''}
+      <div class="row">${st.html ? `<a class="btn btn--sm" href="${esc(st.html)}" target="_blank" rel="noopener" title="Mở báo cáo folder chuẩn bị trong tab mới">${icon('external', 'btn__icon')}<span>Xem báo cáo</span></a>` : ''}
+        <span class="u-muted u-xs">Chạy bằng nút <b>Chạy folder chuẩn bị</b> trên thanh trên cùng.</span></div>`;
   }
   const startSetup = el => busy(el, () => api.post('/api/setup')).then(r => r && r.error && toast(r.error, 'error'));
   $('btnSetup').onclick = e => startSetup(e.currentTarget);
@@ -268,9 +268,10 @@
   function buttons() {
     if (!S) return;
     const defs = S.defaultFolders || [], r = running(), setupOk = !defs.length || S.setup.status === 'done' || S.setup.status === 'failed', n = selected().length;
-    setDisabled($('btnRun'), r || !setupOk, r ? 'Đang có lượt chạy' : 'Bấm "Chạy mặc định" trước', n ? `Chạy ${n} folder đã chọn` : 'Chọn folder ở trang Chạy test rồi bấm Run');
+    setDisabled($('btnRun'), r || !setupOk, r ? 'Đang có lượt chạy' : 'Bấm "Chạy folder chuẩn bị" trước', n ? `Chạy ${n} folder đã chọn` : 'Chọn folder ở trang Chạy test rồi bấm Chạy');
+    $('btnRunText').textContent = n ? `Chạy ${n} folder` : 'Chạy';
     setDisabled($('btnStop'), !r, 'Không có lượt nào đang chạy', 'Dừng lượt đang chạy');
-    setDisabled($('btnSetup'), r || S.missingSecrets.length > 0 || !S.collection || !defs.length, r ? 'Đang có lượt chạy' : !S.collection ? 'Chưa có collection' : !defs.length ? 'Chưa chọn folder chạy mặc định – chọn ở trang Collections' : 'Điền đủ biến ở trang Environments trước', 'Chạy trước: ' + defs.join(' → '));
+    setDisabled($('btnSetup'), r || S.missingSecrets.length > 0 || !S.collection || !defs.length, r ? 'Đang có lượt chạy' : !S.collection ? 'Chưa có collection' : !defs.length ? 'Chưa chọn folder chuẩn bị – chọn ở trang Collections' : 'Điền đủ biến ở trang Environments trước', 'Chạy trước: ' + defs.join(' → '));
     renderDefaults();
     ['btnReload', 'btnImpCol', 'btnImpEnv', 'selCol', 'selEnv', 'btnSaveVars', 'btnSaveOnly'].forEach(id => setDisabled($(id), r, 'Đang chạy – đợi xong hoặc bấm Dừng'));
     $('drop').setAttribute('aria-disabled', r);
@@ -279,9 +280,9 @@
   /* ---------------- Lịch sử & Báo cáo ---------------- */
   function renderHist() {
     const q = $('histSearch').value.trim().toLowerCase(), onlyFail = $('histFail').checked;
-    const h = (S.history || []).filter(x => (!q || x.label.toLowerCase().includes(q)) && (!onlyFail || (x.totals || {}).fail));
+    const h = (S.history || []).filter(x => (!q || runLabel(x).toLowerCase().includes(q)) && (!onlyFail || (x.totals || {}).fail));
     $('hist').innerHTML = (S.history || []).length ? table({ cls: 'hist table--flush', head: ['Thời gian', 'Lượt chạy', 'Kết quả', 'Thời lượng', ''], rows: h.map(historyRow).join(''), emptyText: 'Không có lượt khớp bộ lọc.' })
-      : empty('Chưa có lượt chạy nào trong phiên này.', 'history', '<a class="btn btn--sm btn--secondary" href="#/runner">Mở Runner</a>');
+      : empty('Chưa có lượt chạy nào trong phiên này.', 'history', '<a class="btn btn--sm btn--secondary" href="#/runner">Mở Chạy test</a>');
   }
   $('histSearch').oninput = renderHist; $('histFail').onchange = renderHist;
   document.addEventListener('click', e => { const b = e.target.closest('[data-save]'); if (b) save(b.dataset.save, b); });
@@ -297,7 +298,7 @@
     const q = $('repSearch').value.trim().toLowerCase();
     const list = (reports || []).filter(x => (!q || x.name.toLowerCase().includes(q)) && (!repKind || x.name.toLowerCase().endsWith('.' + repKind)));
     $('reports').innerHTML = (reports || []).length ? table({ cls: 'reports table--flush', head: ['', 'File', 'Ngày lưu', 'Dung lượng', ''], rows: list.map(reportRow).join(''), emptyText: 'Không có file khớp bộ lọc.' })
-      : empty('Chưa có báo cáo nào được lưu. Chạy xong bấm Lưu kết quả.', 'report');
+      : empty('Chưa có báo cáo nào được lưu. Chạy xong bấm Lưu báo cáo.', 'report');
   }
   $('repSearch').oninput = renderReports; $('btnReports').onclick = e => loadReports(e.currentTarget);
   document.querySelectorAll('[data-rep]').forEach(b => { b.onclick = () => { repKind = b.dataset.rep; document.querySelectorAll('[data-rep]').forEach(x => x.classList.toggle('is-active', x === b)); renderReports(); }; });
@@ -305,7 +306,7 @@
   /* ---------------- lượt chạy + kết quả ---------------- */
   function setJob(j) {
     job = j; cases = new Map(); (j.cases || []).forEach(c => cases.set(c.key, c));
-    $('jobTitle').textContent = (j.kind === 'setup' ? 'Chạy mặc định: ' : '') + j.folders.join(' · ');
+    $('jobTitle').textContent = (j.kind === 'setup' ? 'Folder chuẩn bị: ' : '') + j.folders.join(' · ');
     $('jobTitle').title = $('jobTitle').textContent;
     jobChip(); renderRows(); renderStats(); buttons(); perFolder(); if (S) { renderNav(); renderSetup(); renderDashboard(); }
   }
@@ -345,7 +346,7 @@
     const list = [...cases.values()].filter(visible), fails = list.filter(c => c.status === 'fail'), rest = list.filter(c => c.status !== 'fail').reverse();
     $('cntRows').textContent = list.length;
     $('rows').innerHTML = fails.concat(rest).map(c => caseRow(c, c.key === selKey)).join('') ||
-      empty(cases.size ? 'Không có case khớp bộ lọc.' : 'Chưa có kết quả. Chọn folder rồi bấm Run.', cases.size ? 'search' : 'play');
+      empty(cases.size ? 'Không có case khớp bộ lọc.' : 'Chưa có kết quả. Chọn folder rồi bấm Chạy.', cases.size ? 'search' : 'play');
   }
   $('rows').addEventListener('click', e => { const r = e.target.closest('.table__row[data-k]'); if (r && !e.target.closest('a')) openCase(r.dataset.k); });
   $('rows').addEventListener('keydown', e => { if (e.key !== 'Enter' && e.key !== ' ') return; const r = e.target.closest('.table__row[data-k]'); if (r) { e.preventDefault(); openCase(r.dataset.k); } });
@@ -500,7 +501,7 @@
       setJob(m.job); api.get('/api/state').then(s => { if (!s.error) { S = s; render(); } });
       const f = (m.job.totals || {}).fail || 0;
       if (f && m.job.kind !== 'setup') { $('onlyFail').checked = false; filter = 'fail'; renderStats(); renderRows(); }
-      toast(m.job.kind === 'setup' ? 'Xong folder chạy mặc định – chọn folder ở trang Chạy test rồi bấm Run.' : (f ? `Chạy xong: ${f} case FAIL (đang lọc FAIL).` : 'Chạy xong, không có FAIL.') + ' Bấm Lưu kết quả để ghi vào thư mục ketqua.', f ? 'error' : 'success');
+      toast(m.job.kind === 'setup' ? 'Xong folder chuẩn bị – chọn folder ở trang Chạy test rồi bấm Chạy.' : (f ? `Chạy xong: ${f} case FAIL (đang lọc FAIL).` : 'Chạy xong, không có FAIL.') + ' Bấm Lưu báo cáo để ghi vào thư mục ketqua.', f ? 'error' : 'success');
     }
     else if (m.t === 'setup') { S.setup = m.setup; renderSetup(); renderNav(); renderDashboard(); buttons(); }
     else if (m.t === 'folderDone') { S.doneFolders = S.doneFolders || {}; S.doneFolders[m.name] = m.info; renderTree(); renderFiles(); }
@@ -545,7 +546,7 @@
     if (r.error) return toast(r.error, 'error');
     S = r; varsSig = ''; cases = new Map(); render(); renderRows(); renderStats();
     const need = (r.fields || []).filter(f => f.required && !f.has).length;
-    toast(`Đã import ${r.imported}. ${need ? need + ' biến còn trống – điền ở trang Environments.' : 'Biến đã đủ, bấm "Chạy mặc định".'}`, 'success');
+    toast(`Đã import ${r.imported}. ${need ? need + ' biến còn trống – điền ở trang Environments.' : 'Biến đã đủ, bấm "Chạy folder chuẩn bị".'}`, 'success');
     if (need) go('environments');
   }
   const bindFile = (inp, kind, btnId) => { inp.onchange = () => { const f = inp.files[0]; inp.value = ''; if (f) importOne(f, kind, $(btnId)); }; };
@@ -558,13 +559,13 @@
   ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('is-over'); }));
   ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('is-over'); }));
   drop.addEventListener('drop', async e => { if (running()) return toast('Đang chạy, đợi xong hoặc bấm Dừng.', 'error'); for (const f of e.dataTransfer.files) await importOne(f); });
-  const pick = async (b, el) => { const r = await busy(el, () => api.post('/api/select', b)); if (r.error) return toast(r.error, 'error'); S = r; varsSig = ''; render(); toast('Đã đổi ' + (b.collection ? 'collection' : 'environment') + '. Chạy lại "Chạy mặc định" trước khi Run.', 'success'); };
+  const pick = async (b, el) => { const r = await busy(el, () => api.post('/api/select', b)); if (r.error) return toast(r.error, 'error'); S = r; varsSig = ''; render(); toast('Đã đổi ' + (b.collection ? 'collection' : 'environment') + '. Bấm lại "Chạy folder chuẩn bị" trước khi chạy test.', 'success'); };
   $('selCol').onchange = e => pick({ collection: $('selCol').value }, e.currentTarget); $('selEnv').onchange = e => pick({ environment: $('selEnv').value }, e.currentTarget);
 
   /* ---------------- chạy ---------------- */
   $('btnRun').onclick = e => {
     const sel = selected();
-    if (!sel.length) { go('runner'); return toast('Chọn ít nhất 1 folder rồi bấm Run.', 'error'); }
+    if (!sel.length) { go('runner'); return toast('Chọn ít nhất 1 folder rồi bấm Chạy.', 'error'); }
     filter = 'all'; folderFilter = ''; go('runner');
     busy(e.currentTarget, () => api.post('/api/run', { folders: sel, concurrency: $('conc').value, options: runOptions() })).then(r => r && r.error && toast(r.error, 'error'));
   };
@@ -614,7 +615,7 @@
   };
   $('btnStop').onclick = e => busy(e.currentTarget, () => api.post('/api/stop'));
   $('btnSave').onclick = e => job && save(job.id, e.currentTarget);
-  $('btnReload').onclick = async e => { const r = await busy(e.currentTarget, () => api.post('/api/reload')); if (r.error) return toast(r.error, 'error'); S = r; varsSig = ''; render(); toast('Đã đọc lại file. Chạy lại "Chạy mặc định" trước khi Run.', 'success'); };
+  $('btnReload').onclick = async e => { const r = await busy(e.currentTarget, () => api.post('/api/reload')); if (r.error) return toast(r.error, 'error'); S = r; varsSig = ''; render(); toast('Đã đọc lại file. Bấm lại "Chạy folder chuẩn bị" trước khi chạy test.', 'success'); };
   $('selAll').onclick = () => setChecked((f, i) => !i.dataset.parent);
   $('selNone').onclick = () => setChecked(() => false);
   $('selNew').onclick = () => setChecked((f, i) => { const kids = S.folders.filter(x => x.parent === f.name);

@@ -39,9 +39,17 @@ test('trên giao diện: nạp bộ mẫu, chọn tất cả, chạy, PASS hết
   await page.waitForURL(/ui-run/); await page.getByRole('button', { name: 'Tất cả', exact: true }).and(page.locator('[data-ursel]')).click();
   await page.locator('#urActs').getByRole('button', { name: /Chạy 4 kịch bản/ }).click();
   await page.getByText('Chạy UI xong, tất cả PASS.').waitFor({ timeout: 60000 });
-  await page.locator('#urActs').getByRole('button', { name: 'Lưu kết quả' }).click(); await page.getByText('Đã lưu báo cáo').waitFor();
+  await page.locator('#urActs').getByRole('button', { name: 'Lưu báo cáo' }).click(); await page.getByText('Đã lưu báo cáo').waitFor();
   const html = fs.readFileSync(path.join(tmp, 'ketqua', 'latest-ui.html'), 'utf8'); assert.match(html, /DEMO_04/); assert.match(html, /data:image\/png/);
   assert.ok(!fs.existsSync(path.join(tmp, 'ketqua', 'latest.html')), 'không ghi đè báo cáo API'); assert.deepEqual(errs, []);
+});
+
+test('trên giao diện: mở trang Collections thì công tắc của folder đã chọn phải bật ngay', async () => {
+  const B = require('./be-gia'), goi = (u, b) => fetch(base + u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
+  await goi('/api/import', { kind: 'collection', name: 'mau', content: JSON.stringify(B.collection()) });
+  await goi('/api/default-folders', { folders: ['SETUP Chuẩn bị'] });
+  const p = await br.newPage(); await p.goto(base + '/#/collections'); const bat = p.locator('#colTree [data-def]'); await bat.first().waitFor({ state: 'attached' });
+  assert.deepEqual(await bat.evaluateAll(x => x.filter(i => i.checked).map(i => i.dataset.def)), ['SETUP Chuẩn bị']); await p.close();
 });
 
 test('trên giao diện: tự tạo kịch bản FAIL, thấy lý do và ảnh', async () => {

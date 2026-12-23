@@ -10,22 +10,22 @@
 
 **1. Mở tool** – Windows: bấm đúp `runner\chay_test.bat` · macOS/Linux: `./chay_test.sh`. Lần đầu tool tự cài thư viện (khoảng 1 phút), rồi mở **http://localhost:8765** (cổng bận thì 8766, 8767…). Giữ cửa sổ dòng lệnh mở trong lúc dùng (đóng = tắt tool).
 
-**Cập nhật tool** – khi có bản mới (chép file mới vào hoặc `git pull`), bấm nút **Cập nhật tool** ở cuối menu trái, không cần mở lại `chay_test.bat`. Nút đổi sang màu xanh khi có bản mới. Bản mới bị lỗi thì tool giữ bản đang chạy và báo lý do.
+**Cập nhật tool** – khi có bản mới (chép file mới vào hoặc `git pull`), bấm nút **Cập nhật tool** ở cuối menu trái, không cần mở lại `chay_test.bat`. Nút đổi sang màu tím và có chấm báo khi có bản mới. Bản mới bị lỗi thì tool giữ bản đang chạy và báo lý do.
 
 **2. Import file** (menu trái → **Collections**) – kéo thả cả 2 file `.json` vào ô "Kéo thả file vào đây" hoặc bấm **Import collection**. Kiểm tra collection / environment đang chọn trên thanh trên cùng.
 
 **3. Điền biến** (menu → **Environments & Biến**) – tool tự liệt kê biến cần điền (tài khoản, mật khẩu, mã công ty…); biến bắt buộc có nhãn **cần nhập**. Bật **chỉ biến cần nhập** cho gọn; ô mật khẩu luôn ẩn, bấm hình con mắt để xem. Muốn nhớ mật khẩu cho lần sau thì tick **Ghi nhớ** (`runner/.secrets.json`, không bao giờ ghi vào file environment). Bấm **Lưu**.
 
-**4. (Tuỳ chọn) Folder chạy mặc định** (menu → **Collections**) – cho các folder phải chạy trước mọi lượt (đăng nhập, tạo dữ liệu dùng chung). Bật công tắc **Mặc định** ở các folder đó, xếp thứ tự bằng mũi tên, bấm **Lưu** (lưu riêng cho từng collection). Có danh sách thì bấm **Chạy mặc định** trên thanh trên cùng và đợi xong. Không chọn folder nào thì bỏ qua bước này – Run chạy thẳng với environment + biến đã nhập.
+**4. (Tuỳ chọn) Folder chuẩn bị** (menu → **Collections**) – cho các folder phải chạy trước mọi lượt (đăng nhập, tạo dữ liệu dùng chung). Bật công tắc **Folder chuẩn bị** ở các folder đó, xếp thứ tự bằng mũi tên, bấm **Lưu** (lưu riêng cho từng collection). Có danh sách thì bấm **Chạy folder chuẩn bị** trên thanh trên cùng và đợi xong. Không chọn folder nào thì bỏ qua bước này – bấm Chạy là chạy thẳng với environment + biến đã nhập.
 
-**5. Chạy test** (menu → **Chạy test**) – tick folder muốn chạy (nút nhanh: **Tất cả / Chưa chạy / Có FAIL / Bỏ chọn**), chọn chạy lần lượt hoặc song song, bấm **Run** trên thanh trên cùng. Muốn dừng giữa chừng thì bấm **Dừng**.
+**5. Chạy test** (menu → **Chạy test**) – tick folder muốn chạy (nút nhanh: **Tất cả / Chưa chạy / Có FAIL / Bỏ chọn**), chọn chạy lần lượt hoặc song song, bấm **Chạy** trên thanh trên cùng. Muốn dừng giữa chừng thì bấm **Dừng**.
 
 **6. Xem kết quả** – ô đếm PASS / FAIL / BỎ QUA / THĂM DÒ và thanh tiến độ (bấm ô để lọc). Tab **Kết quả**: case FAIL nằm đầu; bấm vào case để mở panel bên phải: **Tổng quan** (mong muốn / thực tế), **Request / Response**, **Assertion**. Tab **Log trực tiếp**: từng request đang chạy.
 
-**7. Lưu và xem lại** – bấm **Lưu kết quả** để ghi báo cáo **HTML + Markdown** vào thư mục `ketqua` (báo cáo tự so với lần lưu trước: **MỚI FAIL / VẪN FAIL / ĐÃ HẾT LỖI**). **Lịch sử chạy** liệt kê các lượt đã chạy; **Báo cáo** mở lại file đã lưu; **Tổng quan** hiện số liệu lần chạy gần nhất và các bước còn thiếu.
+**7. Lưu và xem lại** – bấm **Lưu báo cáo** để ghi báo cáo **HTML + Markdown** vào thư mục `ketqua` (báo cáo tự so với lần lưu trước: **MỚI FAIL / VẪN FAIL / ĐÃ HẾT LỖI**). **Kết quả phiên này** liệt kê các lượt đã chạy từ lúc mở tool; **Báo cáo đã lưu** mở lại file đã lưu; **Tổng quan** hiện số liệu lần chạy gần nhất và các bước còn thiếu.
 
 **Mẹo**
-- Đổi collection, environment hoặc danh sách folder mặc định thì bấm **Chạy mặc định** lại.
+- Đổi collection, environment hoặc danh sách folder chuẩn bị thì bấm **Chạy folder chuẩn bị** lại.
 - Nút nào đang mờ: rê chuột vào, chú thích cho biết còn thiếu gì.
 - **Tuỳ chọn chạy** (trang Chạy test, dưới danh sách folder) – giống Collection Runner của Postman và thêm:
   - **Giữ biến giữa các folder** (mặc định bật): folder sau dùng token / id do folder trước set, không cần gói vào 1 folder cha. Bật thì chạy lần lượt.
@@ -44,7 +44,7 @@ Mỗi case có bảng **Kết quả mong muốn** (lấy từ dòng "Kỳ vọng
 ## Kết quả (thư mục `Automation\ketqua`)
 | File | Dùng để |
 |---|---|
-| `<thời gian>_SETUP.html` | Báo cáo lượt chạy các folder mặc định |
+| `<thời gian>_SETUP.html` | Báo cáo lượt chạy các folder chuẩn bị |
 | `<thời gian>_<folder>.html` | Báo cáo chi tiết lượt chạy (lọc, tìm kiếm, request/response) |
 | `<thời gian>_<folder>__<mã folder>.html` | Báo cáo riêng từng folder (khi chạy nhiều folder) |
 | `<thời gian>_<folder>.md` | Bản Markdown: tổng quan, theo folder, chi tiết case FAIL (kèm request / response), request chậm, danh sách mọi case – **dán Jira / gửi Claude đọc** |
@@ -53,7 +53,7 @@ Mỗi case có bảng **Kết quả mong muốn** (lấy từ dòng "Kỳ vọng
 Mật khẩu, dbToken, token đăng nhập (Authorization, chuỗi `eyJ...`) đều được che trước khi ghi file.
 
 ## Nhờ Claude đọc kết quả
-Bấm **💾 Lưu kết quả**, rồi nhắn: **"đọc kết quả mới nhất"** (Claude đọc `ketqua\latest.md`). Claude lọc case FAIL, phân loại lỗi BE / lỗi dữ liệu test, đề xuất và tạo bug Jira khi bạn đồng ý.
+Bấm **Lưu báo cáo**, rồi nhắn: **"đọc kết quả mới nhất"** (Claude đọc `ketqua\latest.md`). Claude lọc case FAIL, phân loại lỗi BE / lỗi dữ liệu test, đề xuất và tạo bug Jira khi bạn đồng ý.
 
 ## Trạng thái case
 - **1 case = request tạo đơn + các bước `_GET` / `_DB` đi kèm.**
@@ -70,7 +70,7 @@ Bấm **💾 Lưu kết quả**, rồi nhắn: **"đọc kết quả mới nhấ
 node run_folder.js --folder "BH_19"
 node run_folder.js --folder "BH_19,BH_23"
 node run_folder.js --all
-node run_folder.js --folder "BH_19" --mac-dinh "SETUP_01,SP_SETUP"   # ghi đè folder chạy mặc định một lần; --no-setup để bỏ hẳn
+node run_folder.js --folder "BH_19" --mac-dinh "SETUP_01,SP_SETUP"   # thay danh sách folder chuẩn bị một lần; --no-setup để bỏ hẳn
 ```
 
 ## Đổi file collection / environment

@@ -54,3 +54,13 @@ test('không có chữ nhỏ hơn 12px, lớp xếp chồng chỉ dùng token --
   assert.deepEqual(nho.map(m => m[0]).filter(x => !/font-size: (7|2\.9)px/.test(x)), []);   // hai cỡ này là đơn vị trong hình SVG của biểu đồ tròn
   assert.deepEqual([...CSS.matchAll(/z-index\s*:\s*([^;}]+)/g)].map(m => m[1].trim()).filter(v => !v.startsWith('var(--z-')), []);
 });
+
+test('nhãn trên giao diện theo từ điển trong UX_REFERENCE.md, không còn nhãn cũ', () => {
+  const CU = /Chạy mặc định|[Ff]older (chạy )?mặc định|>Mặc định<|'Mặc định'|Bỏ làm mờ|Lưu kết quả|Lịch sử chạy|bấm Run|>Run<|Mở Runner|Các lần chạy UI trong phiên/;
+  const boChuThich = s => s.replace(/<!--[\s\S]*?-->/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/ .*$/gm, '');
+  const loi = [];
+  for (const f of ['ui.html', 'ui/app.js', 'ui/components.js', 'ui/uitest.js', 'ui/styles.css', 'core/api-session.js']) {
+    boChuThich(fs.readFileSync(path.join(__dirname, '..', f), 'utf8')).split('\n').forEach(d => { const m = d.match(CU); if (m) loi.push(f + ': ' + m[0]); });
+  }
+  assert.deepEqual(loi, []);
+});

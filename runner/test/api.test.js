@@ -75,12 +75,12 @@ test('biến cần điền: tự tìm đúng, thiếu thì chặn, mật khẩu 
   assert.ok(!fs.existsSync(path.join(RUN, '.secrets.json')), 'không tick Ghi nhớ thì không lưu mật khẩu');
 });
 
-test('folder chạy mặc định: chọn, chặn tên sai, chạy đăng nhập', async () => {
+test('folder chuẩn bị: chọn, chặn tên sai, chạy đăng nhập', async () => {
   assert.equal((await post('/api/default-folders', { folders: ['Không có'] })).http, 400);
   const s = await post('/api/default-folders', { folders: ['SETUP Chuẩn bị', 'SETUP Chuẩn bị'] }); assert.deepEqual(s.defaultFolders, ['SETUP Chuẩn bị']);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(RUN, 'config.json'))), { collection: COL, environment: EV, defaultFolders: { [COL]: ['SETUP Chuẩn bị'] } });
-  await post('/api/run', { folders: ['TAO Tạo đơn'] }); await until(() => events.find(e => e.t === 'log' && /Chưa chạy xong các folder chạy mặc định/.test(e.msg)), 'chặn khi chưa chạy mặc định');
-  await post('/api/setup'); const x = await until(async () => { const v = await get('/api/state'); return v.setup.status !== 'running' && v.setup.status !== 'idle' && v; }, 'chạy mặc định');
+  await post('/api/run', { folders: ['TAO Tạo đơn'] }); await until(() => events.find(e => e.t === 'log' && /Chưa chạy xong các folder chuẩn bị/.test(e.msg)), 'chặn khi chưa chạy folder chuẩn bị');
+  await post('/api/setup'); const x = await until(async () => { const v = await get('/api/state'); return v.setup.status !== 'running' && v.setup.status !== 'idle' && v; }, 'chạy folder chuẩn bị');
   assert.equal(x.setup.status, 'done'); assert.equal(x.setup.totals.pass, 1); assert.ok(x.doneFolders['SETUP Chuẩn bị']);
 });
 

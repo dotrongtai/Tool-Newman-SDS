@@ -278,6 +278,7 @@ h1, h2, h3 { line-height: 1.25; }
 .kpi__value { font-size: var(--fs-xl); font-weight: 750; line-height: 1.2; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .kpi__sub { font-size: var(--fs-xs); color: var(--c-text-muted); }
 .kpi--pass .kpi__icon { background: var(--c-pass-bg); color: var(--c-pass); } .kpi--pass .kpi__value { color: var(--c-pass); }
+.kpi--warn .kpi__icon { background: var(--c-warn-bg); color: var(--c-warn); } .kpi--warn .kpi__value { color: var(--c-warn); }
 .kpi--fail .kpi__icon { background: var(--c-fail-bg); color: var(--c-fail); } .kpi--fail .kpi__value { color: var(--c-fail); }
 .kpi--skip .kpi__icon { background: var(--c-skip-bg); color: var(--c-skip); }
 .kpi--probe .kpi__icon { background: var(--c-probe-bg); color: var(--c-probe); } .kpi--probe .kpi__value { color: var(--c-probe); }
@@ -520,7 +521,7 @@ select.input { cursor: pointer; }
 
 /* Log trực tiếp */
 .log { height: min(26rem, 60vh); overflow: auto; padding: var(--sp-3) var(--sp-4); background: var(--c-code-bg); color: var(--c-code-text); font: var(--fs-xs)/1.7 var(--font-mono); }
-.log:empty::before { content: "Log sẽ hiện ở đây khi bấm Run."; color: #94a3b8; }
+.log:empty::before { content: "Log sẽ hiện ở đây khi bấm Chạy."; color: #94a3b8; }
 .log__line { display: flex; gap: var(--sp-2); min-width: 0; }
 .log__time { color: #94a3b8; flex: none; }
 .log__mark { flex: none; color: #4ade80; }
@@ -530,7 +531,7 @@ select.input { cursor: pointer; }
 .live { font-family: var(--font-mono); flex: 1 1 12rem; }
 
 /* Lịch sử / báo cáo */
-.hist { --cols: 9.5rem minmax(0, 1fr) minmax(0, 1.3fr) 5.5rem 11rem; }
+.hist { --cols: 9.5rem minmax(0, 1fr) minmax(0, 1.3fr) 5.5rem 14rem; }
 .hist__bar { display: flex; flex-direction: column; gap: .25rem; min-width: 0; }
 .reports { --cols: 1.25rem minmax(0, 1fr) 9.5rem 5rem 5rem; }
 @container (max-width: 40rem) {
@@ -589,6 +590,11 @@ select.input { cursor: pointer; }
 .uit-pick__row { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
 .uit-pick__row .input { flex: 1 1 18rem; }
 .uit-keys { --cols: minmax(0, 1.3fr) minmax(0, 1.4fr) 7rem 8.5rem; }
+@container (max-width: 40rem) {
+  .uit-keys .table__head { display: none; }
+  .uit-keys .table__row { grid-template-columns: minmax(0, 1fr) auto; }
+  .uit-keys .table__row > :nth-child(-n+2) { grid-column: 1 / -1; }
+}
 .uit-key { font-family: var(--font-mono); font-size: var(--fs-sm); font-weight: 650; overflow-wrap: anywhere; }
 .uit-group { padding: .5rem var(--sp-4); background: var(--c-surface-2); border-bottom: 1px solid var(--c-border); font-size: var(--fs-xs); font-weight: 700; color: var(--c-text-muted); }
 .uit-cases { grid-template-columns: minmax(0, 18rem) minmax(0, 1fr); }

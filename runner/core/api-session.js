@@ -198,7 +198,7 @@ async function runFolders(folders, concurrency, opts) {
     const miss = missing(); if (miss.length) throw new Error('Chưa nhập ' + miss.join(', '));
     setupEnv = fullEnv();
   }
-  if (!setupEnv) throw new Error('Chưa chạy xong các folder chạy mặc định (bấm "Chạy mặc định").');
+  if (!setupEnv) throw new Error('Chưa chạy xong các folder chuẩn bị (bấm "Chạy folder chuẩn bị").');
   const counts = countCases(col);
   const all = listFolders(col);
   folders = folders.filter(f => all.some(x => x.name === f));
