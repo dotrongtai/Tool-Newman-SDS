@@ -36,7 +36,8 @@ Tên biến giữ đúng hệ đang dùng trong `styles.css`. Tỉ lệ tương 
 | `--c-surface-2` | `#f8fafc` | `#0f1628` | Header bảng, khối phụ, nhóm danh sách |
 | `--c-surface-hover` | `#f1f5f9` | `#18223a` | Hover dòng / item bấm được |
 | `--c-border` | `#e5e9f0` | `#222d47` | Đường chia, viền card |
-| `--c-border-strong` | `#cfd6e2` | `#33405e` | Viền input, nút mặc định |
+| `--c-border-strong` | `#cfd6e2` | `#33405e` | Viền nút mặc định, viền card khi hover (trang trí, không phải dấu hiệu duy nhất) |
+| `--c-input-border` | `#8390a6` (3.2:1 trên surface) | `#5f7096` (3.5:1 trên surface) | **Mới:** viền ô nhập, ô chọn, checkbox. Viền là dấu hiệu duy nhất cho biết có ô nên phải ≥ 3:1 |
 | `--c-text` | `#0f172a` | `#e5e9f2` | Chữ chính |
 | `--c-text-muted` | `#526077` (5.9:1 trên `--c-bg`) | `#94a3b8` (6.8:1 trên surface) | Chữ phụ, mô tả, meta |
 | `--c-code-bg` / `--c-code-text` | `#0f172a` / `#e2e8f0` | `#070b16` / `#e2e8f0` | Khối code, log, cURL |
@@ -183,15 +184,18 @@ Không viết `px` rời trong CSS component; dùng token hoặc bội số `rem
 | `--z-toast` | `80` | Toast |
 | `--z-modal` | `90` | Hộp xác nhận (luôn trên drawer) |
 
-### 4.6 Kích thước khung & control
+### 4.6 Kích thước khung & mật độ gọn
 
-| Token / quy ước | Giá trị |
-|---|---|
-| `--side-w` | `15.5rem` |
-| `--top-h` | `3.75rem` |
-| Nút / input mặc định | cao `2.25rem` (36px), padding `.4rem .7rem`, chữ `--fs-md` |
-| Nút / input nhỏ (`--sm`) | cao `1.875–2rem` (30–32px), chữ `--fs-sm` |
-| Nút chỉ có icon | vùng bấm ≥ `2rem` × `2rem`, bắt buộc `aria-label` + tooltip |
+| Token / quy ước | Giá trị | Dùng cho |
+|---|---|---|
+| `--side-w` | `15.5rem` | Bề rộng sidebar |
+| `--top-h` | `3.75rem` | Chiều cao topbar |
+| `--ctl-h` / `--ctl-px` | `2.25rem` (36px) / `.7rem` | Nút, input, ô chọn mặc định; chữ `--fs-md` |
+| `--ctl-h-sm` / `--ctl-px-sm` | `2rem` (32px) / `.55rem` | Nút, input nhỏ (`--sm`) trong toolbar và dòng bảng; chữ `--fs-sm` |
+| `--row-h` / `--row-py` | `2.25rem` (36px) / `.375rem` (6px) | Dòng bảng, dòng cây folder, dòng kết quả; chữ `--fs-sm` |
+| Nút chỉ có icon | ≥ `--ctl-h-sm` × `--ctl-h-sm` | Bắt buộc `aria-label` + tooltip |
+
+Chỉ có một mức mật độ (gọn). Dòng có chữ dài được cao hơn `--row-h`, không cắt mất nội dung.
 
 ---
 
@@ -201,7 +205,7 @@ Không viết `px` rời trong CSS component; dùng token hoặc bội số `rem
 
 ```css
 .btn {
-  min-height: 2.25rem; padding: .4rem .7rem; border-radius: var(--r-md);
+  min-height: var(--ctl-h); padding: .4rem var(--ctl-px); border-radius: var(--r-md);
   border: 1px solid var(--c-border-strong); background: var(--c-surface); color: var(--c-text);
   font: 600 var(--fs-md)/1.2 var(--font); cursor: pointer;
   transition: background var(--t-fast), border-color var(--t-fast), box-shadow var(--t-fast), color var(--t-fast);
@@ -235,7 +239,7 @@ Card tĩnh (`.card`, `.kpi`) **không** có `cursor: pointer`, không đổi bó
 ### 5.3 Input `.input`
 
 ```css
-.input { min-height: 2.25rem; padding: .4rem .7rem; border: 1px solid var(--c-border-strong);
+.input { min-height: var(--ctl-h); padding: .4rem var(--ctl-px); border: 1px solid var(--c-input-border);
          border-radius: var(--r-md); background: var(--c-surface); color: var(--c-text);
          font-size: var(--fs-md); transition: border-color var(--t-fast), box-shadow var(--t-fast); }
 .input:focus  { border-color: var(--c-focus); outline: none;
@@ -269,7 +273,7 @@ Cùng token với modal; `z-index: var(--z-drawer)`; rộng `min(100%, 40rem)` (
 
 ### 5.7 Bảng / danh sách
 
-- Header dính (`--z-sticky`), nền `--c-surface-2`.
+- Header dính (`--z-sticky`), nền `--c-surface-2`. Dòng cao tối thiểu `--row-h`, đệm trên dưới `--row-py`.
 - Dòng bấm được: `cursor: pointer`, hover `--c-surface-hover`, focus-visible có outline, Enter / Space mở chi tiết.
 - Dòng FAIL: vạch trái `inset 3px 0 0 var(--c-fail)` + badge `FAIL`.
 - Danh sách dài phải có ô tìm kiếm + lọc trạng thái (mẫu toolbar của shadcn-admin: ô tìm + bộ lọc + nút "Xoá lọc" khi đang lọc).
@@ -352,6 +356,14 @@ SVG nét 24×24 qua `C.icon()` (`components.js`), `stroke: currentColor`, cùng 
 | `--z-*` | số viết thẳng | token mục 4.5 | Dễ kiểm soát lớp |
 | `.kpi` hover | có transition bóng / transform | bỏ | Card tĩnh |
 | `.run-opts`, `.ov` | `px` rời, viết minify | token | Nhất quán |
+| Viền `.input` | `--c-border-strong` | `--c-input-border` | Chỉ 1.46:1 (sáng), 1.68:1 (tối) |
+| Focus `.input` | viền + vòng sáng theo `--c-primary` | `--c-focus` | Thống nhất với focus ring chung |
+| `.input::placeholder` | `opacity: .75` | bỏ `opacity` | Làm chữ gợi ý nhạt dưới 4.5:1 |
+| `.btn.update.is-new` (nút Cập nhật tool khi có bản mới) | nền xanh lá | `--c-primary` + chấm báo mới | Xanh lá chỉ dành cho PASS |
+| `.btn:active` | `translateY(1px)` | chỉ đổi nền | Không dịch chuyển phần tử |
+| `.badge`, nhóm menu | chữ `.6875rem` (11px) | `--fs-xs` (12px) | Không dùng chữ < 12px |
+| `.btn--sm` | cao `1.875rem` | `--ctl-h-sm` (`2rem`) | Bằng chiều cao `.input--sm` khi đứng cùng hàng |
+| `--ctl-*`, `--row-*`, `--c-input-border` | chưa có token | mới | Mật độ gọn dùng chung |
 
 > Màu trong báo cáo HTML do `runner/lib.js` sinh (ví dụ probe `#9a6700`) nằm ngoài phạm vi UI tool; chỉ đồng bộ khi có đợt riêng được duyệt.
 

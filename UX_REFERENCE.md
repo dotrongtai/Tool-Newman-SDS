@@ -40,14 +40,16 @@ Mọi nhãn nút, tiêu đề, tooltip, toast và báo cáo dùng đúng tên d�
 | Các lượt chạy trong lần mở tool hiện tại (mất khi tắt tool) | **Kết quả phiên này** | "Lịch sử chạy", "Các lần chạy UI trong phiên này" | Chưa ghi ra file; muốn giữ phải bấm **Lưu báo cáo** |
 | File đã ghi vào thư mục `ketqua` (`.html`, `.md`) | **Báo cáo đã lưu** | "Báo cáo" (đứng một mình) | Còn lại sau khi tắt tool, dùng gửi Jira / gửi Claude |
 | Ghi một lượt chạy ra thư mục `ketqua` | **Lưu báo cáo** | "Lưu kết quả", "Lưu" (đứng một mình) | — |
-| Trạng thái `pass` | **PASS** | — | Mọi kiểm tra đạt |
-| Trạng thái `fail` | **FAIL** | — | Có kiểm tra sai hoặc không gửi được request / không thao tác được |
+| Trạng thái `pass` | **PASS** | "Passed" | Mọi kiểm tra đạt |
+| Trạng thái `fail` | **FAIL** | "Failed" | Có kiểm tra sai hoặc không gửi được request / không thao tác được |
 | Trạng thái `skip` | **BỎ QUA** | "Skipped" | Case tự bỏ qua theo điều kiện trong collection / kịch bản |
 | Trạng thái `running` | **ĐANG CHẠY** | "Running" | — |
 | Trạng thái `probe` | **THĂM DÒ** | — | Case chỉ **ghi nhận** hành vi backend (kiểm tra có tên chứa `[THĂM DÒ]`), không kết luận đúng / sai. Không tính là FAIL; xem phần "Ghi nhận" trong báo cáo để BA / dev chốt kỳ vọng |
 | Trạng thái `no-test` | **KHÔNG TEST** | — | Request không có kiểm tra nào |
 | Cảnh báo không chặn chạy | **CHÚ Ý** | "WARNING" | Màu vàng chỉ dùng cho nhãn này |
 | Tên phần tử trên web dùng chung cho kịch bản | **Element Key** (viết tắt "Key" trong Kho Key) | — | Key → một hoặc nhiều **cách tìm** (locator) dự phòng |
+
+Tên tiếng Anh ở mục 1 (`All` / `Passed` / `Failed` / `Skipped`) là cách gọi theo tài liệu Playwright; trên giao diện dùng **Tất cả** / **PASS** / **FAIL** / **BỎ QUA**.
 
 Quy tắc đặt nhãn: động từ + đối tượng ("Lưu báo cáo", "Thêm key", "Chạy 3 folder"); không dùng "OK", "Submit", "Đồng ý" đứng một mình trong hộp xác nhận xoá — ghi rõ "Xoá key", "Xoá kịch bản".
 
