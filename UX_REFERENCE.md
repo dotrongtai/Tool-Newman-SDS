@@ -47,6 +47,7 @@ Mọi nhãn nút, tiêu đề, tooltip, toast và báo cáo dùng đúng tên d�
 | Trạng thái `probe` | **THĂM DÒ** | — | Case chỉ **ghi nhận** hành vi backend (kiểm tra có tên chứa `[THĂM DÒ]`), không kết luận đúng / sai. Không tính là FAIL; xem phần "Ghi nhận" trong báo cáo để BA / dev chốt kỳ vọng |
 | Trạng thái `no-test` | **KHÔNG TEST** | — | Request không có kiểm tra nào |
 | Cảnh báo không chặn chạy | **CHÚ Ý** | "WARNING" | Màu vàng chỉ dùng cho nhãn này |
+| Nhóm lỗi tool đoán cho case FAIL | **Nguyên nhân có thể** | "Nguyên nhân" (đứng một mình) | Đoán theo quy tắc nên không viết như kết luận. Gồm: Kết nối / server, Đăng nhập / quyền, Thiếu dữ liệu từ case trước, BE lỗi hệ thống, Kiểm DB không đạt, BE nhận dữ liệu phải chặn, BE trả khác mong muốn |
 | Tên phần tử trên web dùng chung cho kịch bản | **Element Key** (viết tắt "Key" trong Kho Key) | — | Key → một hoặc nhiều **cách tìm** (locator) dự phòng |
 
 Tên tiếng Anh ở mục 1 (`All` / `Passed` / `Failed` / `Skipped`) là cách gọi theo tài liệu Playwright; trên giao diện dùng **Tất cả** / **PASS** / **FAIL** / **BỎ QUA**.

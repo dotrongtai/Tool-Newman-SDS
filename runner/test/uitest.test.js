@@ -202,6 +202,20 @@ test('chạy collection API (Newman) vẫn đúng', async () => {
   assert.equal(j.totals.pass, 1); assert.equal(j.totals.fail, 1);
 });
 
+test('trên giao diện: lọc theo nguyên nhân FAIL, xem gợi ý kiểm tra, đang chạy thì báo chờ', async () => {
+  const p = await br.newPage(), errs = []; p.on('pageerror', e => errs.push(e.message)); await p.goto(base + '/#/runner');
+  const hang = p.locator('#failCauses'), nut = hang.locator('.chip'), dong = p.locator('#rows .table__row'); await dong.first().waitFor(); assert.equal(await dong.count(), 2);
+  assert.equal(await nut.innerText(), 'BE nhận dữ liệu phải chặn · 1'); assert.equal(await p.locator('#causeWait').isVisible(), false); assert.match(await dong.first().innerText(), /BE nhận dữ liệu phải chặn/);
+  await nut.click(); assert.equal(await dong.count(), 1); assert.equal(await nut.getAttribute('aria-pressed'), 'true'); await p.locator('.toolbar [data-clear=q]').click(); assert.equal(await dong.count(), 2); assert.equal(await nut.getAttribute('aria-pressed'), 'false');
+  await nut.click(); await nut.click(); assert.equal(await dong.count(), 2, 'bấm lại thì bỏ lọc');
+  await dong.first().click(); const goiY = p.locator('.drawer .alert--info'); await goiY.waitFor(); assert.match(await goiY.innerText(), /Có thể do: BE nhận dữ liệu phải chặn\.[\s\S]*Cách kiểm tra:[\s\S]*Tool đoán theo quy tắc/); await p.keyboard.press('Escape');
+  const ca = (key, status) => ({ key, code: key, name: key + ' x', folder: 'F1', status, err: '', steps: 1 }), gui = cases => 'data: ' + JSON.stringify({ t: 'job', job: { id: 1, kind: 'run', folders: ['F1'], total: 3, status: 'running', startedAt: Date.now(), totals: {}, cases } }) + '\n\n';
+  const mo = async cases => { const q = await br.newPage(); let lan = 0; await q.route('**/api/events', async r => { if (lan++) return r.abort(); await q.locator('#tree .tree__item').first().waitFor({ state: 'attached' }); r.fulfill({ contentType: 'text/event-stream', body: gui(cases) }); }); await q.goto(base + '/#/runner'); await q.locator('#rows [data-k=Z1]').waitFor(); return q; };
+  let q = await mo([ca('Z1', 'fail')]); assert.equal(await q.locator('#causeWait').isVisible(), true); assert.equal(await q.locator('#causeChips .chip').count(), 0); await q.close();
+  q = await mo([ca('Z1', 'pass')]); assert.equal(await q.locator('#failCauses').isVisible(), false, 'không có FAIL thì ẩn cả hàng'); await q.close();
+  assert.deepEqual(errs, []); await p.close();
+});
+
 test('trên giao diện: log trực tiếp dùng icon SVG, chữ lạ được escape, chỉ giữ 300 dòng cuối', async () => {
   const p = await br.newPage(), id = (await fetch(base + '/api/state').then(r => r.json())).job.id; let lan = 0;
   const dong = Array.from({ length: 1000 }, (_, i) => 'data: ' + JSON.stringify({ t: 'item', jobId: id, worker: 1, mark: ['pass', 'fail', 'wait'][i % 3], name: '<b>R</b> ' + i }) + '\n\n').join('');

@@ -12,6 +12,10 @@
 |---|---|---|---|---|---|---|---|---|---|
 | 7 | 2 | 2 | 1 | 1 | 1 | 7 | 1/7 | TG | 0 |
 
+## So với lần lưu trước
+
+Chưa có lần lưu nào của các case này trên environment này để so.
+
 ## Theo folder
 
 | Folder | Case | PASS | FAIL | BỎ QUA | THĂM DÒ | Thời gian |
@@ -21,6 +25,8 @@
 
 ## Case FAIL (2)
 
+Nguyên nhân ghi ở từng case là phỏng đoán. Tool đoán theo quy tắc, hãy xem request / response để chắc chắn.
+
 ### T02 – số lượng 0
 
 - Folder: TAO Tạo đơn
@@ -28,6 +34,7 @@
 - Kết quả hiện tại: HTTP 400 · mã SO_LUONG_SAI · Số lượng phải lớn hơn 0
 - Lý do FAIL:
   - [T02] cho tạo số lượng 0: HTTP 200 / expected response to have status code 200 but got 400
+- Nguyên nhân có thể: BE trả khác mong muốn. Cách kiểm tra: So kết quả mong muốn với kết quả hiện tại, rồi xem case chạy trước có FAIL không.
 - Request lỗi: `POST http://MAY_CHU/don` → HTTP 400 · TG
 
 cURL (thay <TOKEN> bằng token thật rồi gửi lại):
@@ -68,6 +75,7 @@ Response body:
 - Kết quả hiện tại: Không gửi được request: MAT_KET_NOI
 - Lý do FAIL:
   - Không gửi được request T06 mất kết nối: MAT_KET_NOI
+- Nguyên nhân có thể: Kết nối / server. Cách kiểm tra: Kiểm tra mạng, VPN và server, rồi chạy lại folder.
 - Request lỗi: `GET http://MAY_CHU/chet` → HTTP - · 
 
 cURL (thay <TOKEN> bằng token thật rồi gửi lại):

@@ -19,7 +19,7 @@ fs.cpSync(SRC, RUN, { recursive: true, filter: f => !SKIP.test(path.relative(SRC
 fs.symlinkSync(path.join(SRC, 'node_modules'), path.join(RUN, 'node_modules'), 'junction');
 const ENV = Object.assign({}, process.env, { EASYPOS_DATA_DIR: tmp, PORT: '18785' });
 Object.keys(ENV).forEach(k => { if (/^PM_|^TOOL_CON$|^NODE_TEST/.test(k)) delete ENV[k]; });
-const L = require('../lib');
+const L = require('../lib'), { readHtml } = require('../core/ui-from-api');
 
 const COL = 'mau.postman_collection.json', EV = 'gia.postman_environment.json';
 let srv, base, be, beUrl; const events = [];
@@ -95,6 +95,8 @@ test('chạy folder: đủ 6 loại trạng thái, giữ biến giữa folder, c
   assert.ok(!d.reqs[0].url.includes('?')); assert.match(d.reqs[0].curl, /Bearer <TOKEN>/); assert.ok(!JSON.stringify(d).includes(B.TOKEN));
   assert.match(j.cases.find(x => x.code === 'T02').actual, /HTTP 400 · mã SO_LUONG_SAI · Số lượng phải lớn hơn 0/);
   assert.equal((await get('/api/case?job=1&key=x')).http, 404);
+  assert.deepEqual(j.cases.filter(x => x.cause).map(x => [x.code, x.cause.ma]), [['T02', 'khac'], ['T06', 'ket-noi']], 'chỉ case FAIL có nguyên nhân');
+  const nhan = events.slice(from).findIndex(e => e.t === 'case' && e.c.cause), xong = events.slice(from).findIndex(e => e.t === 'folderDone'); assert.ok(nhan >= 0 && nhan < xong, 'nhãn hiện ngay khi folder xong, không đợi hết lượt');
   const seq = events.slice(from).filter(e => e.jobId === undefined || e.jobId === j.id).map(e => e.t).filter((t, i, a) => t !== a[i - 1]);
   assert.equal(seq[0], 'job'); assert.equal(seq[seq.length - 1], 'done'); assert.equal(events.slice(from).filter(e => e.t === 'folderDone').length, 2);
 });
@@ -177,6 +179,50 @@ test('so với lần lưu trước: MỚI FAIL / VẪN FAIL / ĐÃ HẾT LỖI',
   const rep = (s, c = 'x') => ({ run: { collection: c }, cases: [{ folder: 'f', code: 'A', status: s }] }), prev = s => ({ run: { collection: 'x' }, cases: [{ key: 'f|A', status: s }] });
   for (const [cu, moi, t] of [['pass', 'fail', 'new-fail'], ['fail', 'fail', 'still-fail'], ['fail', 'pass', 'fixed'], ['pass', 'pass', undefined]]) assert.equal(L.compareRep(rep(moi), prev(cu)).cases[0].trend, t);
   assert.equal(L.compareRep(rep('fail', 'y'), prev('pass')).run.compare, undefined);   // khác collection thì không so
+});
+
+test('chỉ so với lần lưu cùng environment và có case trùng, không có thì ghi rõ', async () => {
+  const lichSu = async () => (await get('/api/state')).history[0], moi = async f => { await run([f]); return lichSu(); };
+  let h = await moi('DOI Lúc được lúc không'); assert.equal(h.chuaCoMoc, false); assert.equal(h.compare.matched, 1);
+  await imp('environment', 'gia2', B.environment(beUrl)); await post('/api/inputs', { values: { userID: B.TAI_KHOAN, password: B.MAT_KHAU } });
+  const chuanBi = async () => { await post('/api/setup'); await until(async () => (await get('/api/state')).setup.status === 'done', 'chuẩn bị'); }; await chuanBi();
+  h = await moi('DOI Lúc được lúc không'); assert.equal(h.compare, undefined, 'khác environment thì không so'); assert.equal(h.chuaCoMoc, true);
+  await wait(1100);   // tên file theo giây: đợi để không ghi đè báo cáo vừa lưu ở test trước
+  const luu = await post('/api/save', { id: h.id }); assert.match(await text(luu.saved.html), /Chưa có lần lưu nào của các case này trên environment này để so/); assert.match(await text('/reports/latest.md'), /Chưa có lần lưu nào của các case này trên environment này để so/);
+  await post('/api/select', { environment: EV }); await chuanBi();
+  h = await moi('DOI Lúc được lúc không'); assert.equal(h.compare.matched, 1, 'latest.html là của environment khác: phải tìm được bản cũ hơn'); assert.equal(h.chuaCoMoc, false);
+  h = await moi('TAO Tạo đơn'); assert.equal(h.compare.matched, 6, 'bỏ qua lần lưu không có case trùng'); assert.equal(h.compare.newFail, 0);
+  const rep = e => ({ run: { collection: 'x', environment: e }, cases: [{ folder: 'f', code: 'A', status: 'fail' }] }), cu = { run: { collection: 'x' }, cases: [{ key: 'f|A', status: 'pass' }] };
+  assert.equal(L.compareRep(rep('dev'), cu).run.chuaCoMoc, true, 'báo cáo đời cũ không ghi environment thì không dùng làm mốc');
+});
+
+// [mã nhóm, tên request, URL, kiểm tra, mô tả]: chạy thật qua Newman với backend giả
+const tra = n => `pm.test('BE nhận đơn: HTTP ${n}', () => pm.response.to.have.status(${n}));`, sai = ten => `pm.test('${ten}', () => { throw new Error('sai dữ liệu, thực tế: HTTP ' + (pm.response && pm.response.code)); });`;
+const NGUYEN_NHAN = [
+  ['ket-noi', 'K1', '{{url}}/chet', sai('có phản hồi')], ['ket-noi', 'K2', '{{url}}/ma/503', tra(200)], ['ket-noi', 'K3', '{{dbApiUrl}}/ma/502', tra(200)],
+  ['dang-nhap', 'Q1', '{{url}}/ma/401', tra(200)], ['dang-nhap', 'Q2', '{{url}}/ma/403/{{thieu}}', tra(400)], ['dang-nhap', 'Q3', '{{url}}/ma/401', sai('BE từ chối đơn (HTTP 4xx)')], ['dang-nhap', 'Q4_DB', '{{dbApiUrl}}/ma/401', tra(200)],
+  ['thieu-du-lieu', 'B1', '{{url}}/ma/404/{{thieu}}', tra(200)], ['thieu-du-lieu', 'B2', '{{url}}/ma/404/{{rong}}?a=1', tra(200)], ['thieu-du-lieu', 'B3', '{{url}}/ma/500?id={{rong}}', tra(200)],
+  ['be-loi', 'H1', '{{url}}/ma/500', tra(200)], ['be-loi', 'H2', '{{url}}/ma/400?loi=EXCEPTION_ERROR', sai('Không lỗi hệ thống (HTTP < 500, không EXCEPTION_ERROR)')], ['be-loi', 'H3', '{{url}}/ma/500', sai('Không lỗi hệ thống (HTTP < 500, không EXCEPTION_ERROR)')],
+  ['kiem-db', 'D1', '{{dbApiUrl}}/ma/200', sai('tồn kho giảm đúng')], ['kiem-db', 'D2_DB', '{{url}}/ma/200', sai('tồn kho giảm đúng')], ['kiem-db', 'D3', '{{dbApiUrl}}/ma/500', tra(200)],
+  ['be-khong-chan', 'C1', '{{url}}/ma/200', tra(400)], ['be-khong-chan', 'C2', '{{url}}/ma/200', tra(401)], ['be-khong-chan', 'C3', '{{url}}/ma/200', sai('BE từ chối đơn (HTTP 4xx)')], ['be-khong-chan', 'C4', '{{url}}/ma/200', sai('phải bị chặn'), 'Kỳ vọng: HTTP 400'],
+  ['be-khong-chan', 'C5', '{{url}}/ma/200', "pm.test('mã đúng', () => pm.expect(pm.response.code).to.be.oneOf([400, 422]));"],
+  // mong muốn chính là 401 / 403 / 500 thì không xếp theo mã HTTP đó
+  ['khac', 'M1', '{{url}}/ma/401', tra(401) + sai('lý do đúng')], ['khac', 'M2', '{{url}}/ma/403', tra(401)], ['khac', 'M3', '{{url}}/ma/500', tra(500) + sai('lý do đúng')], ['khac', 'M4', '{{url}}/ma/503', tra(503) + sai('lý do đúng')],
+  ['khac', 'M5', '{{url}}/ma/400?loi=EXCEPTION_ERROR', sai('mã lỗi là EXCEPTION_ERROR')], ['khac', 'M6', '{{url}}/ma/404', tra(200)], ['khac', 'M7', '{{url}}/ma/200', sai('số lượng đúng, HTTP khác 400')],
+];
+test('nguyên nhân FAIL: đúng nhóm, đúng gợi ý, xét bước lỗi đầu tiên; đọc ngược báo cáo vẫn đúng', async () => {
+  const rq = ([, ten, url, exec, mota]) => ({ name: ten + ' thử', request: { method: 'GET', url, description: mota }, event: [{ listen: 'test', script: { exec: [exec] } }] });
+  const chay = async ds => L.buildReport(await L.runNewman({ info: { name: 'x', schema: B.collection().info.schema }, item: [{ name: 'F', item: ds.map(rq) }] },
+    { values: [{ key: 'url', value: beUrl }, { key: 'dbApiUrl', value: beUrl }, { key: 'rong', value: '' }].map(v => Object.assign({ enabled: true }, v)) }, ['F'], null, {}).promise, { label: 'thu', environment: 'e' });
+  const rep = await chay(NGUYEN_NHAN), c = k => rep.cases.find(x => x.code === k);
+  assert.deepEqual(rep.cases.map(x => [x.code, (x.cause || {}).ma]), NGUYEN_NHAN.map(x => [x[1].replace(/_DB$/, ''), x[0]]));
+  assert.match(c('B1').cause.cach, /^Biến chưa có giá trị: thieu\. /); assert.match(c('B3').cause.cach, /: rong\. /); assert.match(c('Q4').cause.cach, /token của Query Studio/); assert.match(c('D3').cause.cach, /^Query Studio trả HTTP 500/);
+  const hai = await chay([['', 'A1', '{{url}}/ma/200', tra(200)], ['', 'A1_GET', '{{url}}/ma/500', tra(200)], ['', 'A1_DB', '{{dbApiUrl}}/ma/200', sai('đúng')], ['', 'A2', '{{url}}/ma/200', tra(200)]]);
+  assert.deepEqual(hai.cases.map(x => [x.code, x.cause && x.cause.ma]), [['A1', 'be-loi'], ['A2', undefined]]);
+  const f = path.join(tmp, 'doc-nguoc.html'), doc = r => { fs.writeFileSync(f, L.toHtml(r, 'x')); return readHtml(f).cases; }, moi = doc(rep), md = L.toMarkdown(rep);
+  assert.match(fs.readFileSync(f, 'utf8'), /Có thể do: Kết nối \/ server\./); assert.match(md, /- Nguyên nhân có thể: Kết nối \/ server\. Cách kiểm tra: /); assert.match(md, /phỏng đoán/);
+  rep.cases.forEach(x => { delete x.cause; });   // báo cáo đời cũ không có nhãn
+  assert.deepEqual(doc(rep), moi, 'thêm nhãn không làm đổi kết quả đọc ngược'); assert.equal(moi.length, NGUYEN_NHAN.length); assert.ok(!/Có thể do|class="nn"/.test(fs.readFileSync(f, 'utf8'))); assert.ok(!/Nguyên nhân/.test(L.toMarkdown(rep)));
 });
 
 test('nhiều vòng: lặp N lần, file dữ liệu CSV / JSON, file hỏng thì báo', async () => {
@@ -268,7 +314,7 @@ test('dòng lệnh run_folder.js: liệt kê biến, mã thoát 0 / 1, không l�
   let r = await cli(['--bien']); assert.equal(r.code, 0); assert.match(r.o, /password/); assert.ok(!r.o.includes(B.MAT_KHAU));
   r = await cli(['--folder', 'TAO'], ''); assert.equal(r.code, 1); assert.match(r.o, /Thiếu password/);
   const n = fs.readdirSync(OUT).length; r = await cli(['--folder', 'VONG', '--lap', '2', '--no-save']); assert.equal(r.code, 0, r.o); assert.match(r.o, /2 case \| PASS 2 \| FAIL 0/); assert.match(r.o, /\[Đạt  \] Server url_epos/); assert.equal(fs.readdirSync(OUT).length, n);
-  r = await cli(['--folder', 'TAO,SUA']); assert.equal(r.code, 1); assert.match(r.o, /7 case \| PASS 2 \| FAIL 2 \| BỎ QUA 1 \| THĂM DÒ 1/); assert.ok(fs.readdirSync(OUT).length > n);
+  r = await cli(['--folder', 'TAO,SUA']); assert.equal(r.code, 1); assert.match(r.o, /7 case \| PASS 2 \| FAIL 2 \| BỎ QUA 1 \| THĂM DÒ 1/); assert.match(r.o, /có thể do: Kết nối \/ server\./); assert.ok(fs.readdirSync(OUT).length > n);
   assert.equal((await cli(['--folder', 'KHONG_CO'])).code, 1);
 });
 

@@ -7,7 +7,7 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const { esc, icon, btn, badge, method, http, alert, empty, noMatch, filterBar, loading, errorBox, notLoaded, kpi, stat, chip, totals, donut, legend, table, code, tabs, initTabs,
-    varRow, folderItem, defaultList, caseRow, runLabel, historyRow, reportRow, toast, confirmModal, drawer, withLoading, fmtMs, STATUS } = window.C;
+    varRow, folderItem, defaultList, caseRow, causeBox, runLabel, historyRow, reportRow, toast, confirmModal, drawer, withLoading, fmtMs, STATUS } = window.C;
   // nút hiện spinner trong lúc gọi API, xong thì tính lại trạng thái bật/tắt của mọi nút
   const busy = (el, fn) => withLoading(el, fn).finally(() => buttons());
 
@@ -31,7 +31,7 @@
   initTabs(document.body);
 
   /* ---------------- trạng thái ---------------- */
-  let S = null, job = null, cases = new Map(), filter = 'all', folderFilter = '', varsSig = '', reports = null, repKind = '', selKey = '', logN = 0;
+  let S = null, job = null, cases = new Map(), filter = 'all', folderFilter = '', causeFilter = '', varsSig = '', reports = null, repKind = '', selKey = '', logN = 0;
   let pf = {};   // kiểm tra trước khi chạy: { dang, setup, dau, loi, items }
   const running = () => !!(job && job.status === 'running');
 
@@ -410,7 +410,7 @@
   }
   // tool đã mở lại nên không còn lượt chạy trong bộ nhớ: dọn kết quả cũ để không bấm vào thứ đã mất
   function xoaLuotChay() {
-    job = null; cases = new Map(); filter = 'all'; folderFilter = '';
+    job = null; cases = new Map(); filter = 'all'; folderFilter = ''; causeFilter = '';
     $('jobTitle').textContent = $('jobTitle').title = 'Chọn folder rồi bấm Chạy.'; $('jobChip').innerHTML = ''; $('live').textContent = '';
     ['jobLink', 'btnSinhUI', 'btnSave', 'savedTag'].forEach(id => { $(id).hidden = true; });
     renderRows(); renderStats(); perFolder(); buttons(); renderNav(); renderDashboard();
@@ -437,15 +437,25 @@
     const byF = {}; all.filter(c => c.status === 'fail').forEach(c => { const k = c.folder.split(' / ')[0]; byF[k] = (byF[k] || 0) + 1; });
     const keys = Object.keys(byF); $('failFolders').hidden = !keys.length;
     $('failChips').innerHTML = keys.map(k => chip({ label: k.split(' ')[0], count: byF[k], value: k, active: folderFilter === k, tip: k })).join('');
+    renderCauses(all.filter(c => c.status === 'fail'));
+  }
+  // hàng lọc theo nguyên nhân: nhãn có khi folder chạy xong, chưa có thì báo đang chờ
+  function renderCauses(fails) {
+    const dem = new Map(); fails.filter(c => c.cause).forEach(c => { const x = dem.get(c.cause.ma) || { ten: c.cause.ten, n: 0 }; x.n++; dem.set(c.cause.ma, x); });
+    const cho = running() && fails.some(c => !c.cause);
+    $('failCauses').hidden = !dem.size && !cho; $('causeWait').hidden = !cho;
+    $('causeChips').innerHTML = [...dem].sort((a, b) => b[1].n - a[1].n).map(([ma, x]) => chip({ label: x.ten, count: x.n, value: ma, active: causeFilter === ma, tip: 'Lọc: ' + x.ten, tone: 'info' })).join('');
   }
   $('stats').addEventListener('click', e => { const s = e.target.closest('[data-filter]'); if (!s) return; filter = s.dataset.filter; renderStats(); renderRows(); });
   $('failChips').addEventListener('click', e => { const b = e.target.closest('[data-value]'); if (!b) return; folderFilter = folderFilter === b.dataset.value ? '' : b.dataset.value; renderStats(); renderRows(); });
+  $('causeChips').addEventListener('click', e => { const b = e.target.closest('[data-value]'); if (!b) return; causeFilter = causeFilter === b.dataset.value ? '' : b.dataset.value; renderStats(); renderRows(); });
   function visible(c) {
     const q = $('q').value.toLowerCase();
     if ($('onlyFail').checked && c.status !== 'fail') return false;
     if (filter !== 'all' && c.status !== filter) return false;
     if (folderFilter && !c.folder.startsWith(folderFilter)) return false;
-    return !q || [c.code, c.name, c.folder, c.err, c.expected, c.actual].join(' ').toLowerCase().includes(q);
+    if (causeFilter && !(c.status === 'fail' && c.cause && c.cause.ma === causeFilter)) return false;
+    return !q || [c.code, c.name, c.folder, c.err, c.expected, c.actual, c.cause && c.cause.ten].join(' ').toLowerCase().includes(q);
   }
   function renderRows() {
     const list = [...cases.values()].filter(visible), fails = list.filter(c => c.status === 'fail'), rest = list.filter(c => c.status !== 'fail').reverse();
@@ -454,8 +464,8 @@
       (cases.size ? noMatch('Không có case khớp bộ lọc.', 'q') : empty('Chưa có kết quả. Chọn folder rồi bấm Chạy.', 'play'));
     locCase.sync();
   }
-  const locCase = filterBar('q', { active: () => filter !== 'all' || !!folderFilter || $('onlyFail').checked,
-    reset: () => { filter = 'all'; folderFilter = ''; $('onlyFail').checked = false; renderStats(); }, render: renderRows });
+  const locCase = filterBar('q', { active: () => filter !== 'all' || !!folderFilter || !!causeFilter || $('onlyFail').checked,
+    reset: () => { filter = 'all'; folderFilter = ''; causeFilter = ''; $('onlyFail').checked = false; renderStats(); }, render: renderRows });
   $('rows').addEventListener('click', e => { const r = e.target.closest('.table__row[data-k]'); if (r && !e.target.closest('a')) openCase(r.dataset.k); });
   $('rows').addEventListener('keydown', e => { if (e.key !== 'Enter' && e.key !== ' ') return; const r = e.target.closest('.table__row[data-k]'); if (r) { e.preventDefault(); openCase(r.dataset.k); } });
   $('q').oninput = renderRows; $('onlyFail').onchange = renderRows;
@@ -483,8 +493,9 @@
         <div><span class="compare__h">Kết quả mong muốn</span>${esc(c.expected || '(không ghi kỳ vọng)')}</div>
         <div class="${bad ? 'is-bad' : ''}"><span class="compare__h">Kết quả hiện tại</span>${esc(c.actual || '')}</div>
         ${c.err ? `<div class="${bad ? 'is-bad' : ''}"><span class="compare__h">${bad ? 'Lý do FAIL' : 'Ghi chú'}</span>${esc(c.err)}</div>` : ''}</div>
+      ${bad ? causeBox(c.cause) : ''}
       ${r.error ? errorBox({ title: 'Không tải được request / response.', msg: r.error, fix: job && job.html ? 'Mở báo cáo HTML để xem chi tiết đầy đủ.' : 'Chạy lại folder để xem chi tiết.', retry: 'case:' + key }) : ''}
-      ${job && job.html ? `<a class="btn btn--sm" href="${esc(job.html)}" target="_blank" rel="noopener">${icon('external', 'btn__icon')}<span>Mở báo cáo HTML</span></a>` : ''}`;
+      ${job && job.html ? `<div><a class="btn btn--sm" href="${esc(job.html)}" target="_blank" rel="noopener">${icon('external', 'btn__icon')}<span>Mở báo cáo HTML</span></a></div>` : ''}`;
     if (r.error) return d.set(`<div class="stack">${overview}</div>`);
     const reqHtml = reqs.length ? reqs.map((q, i) => `<details class="req" open>
         <summary class="req__head">${method(q.method)}<span class="req__name u-wrap">${esc(q.name)}${q.check ? ' <span class="badge badge--info">kiểm tra</span>' : ''}</span>${http(q.code)}<span class="u-muted u-xs">${q.ms != null ? esc(q.ms) + ' ms' : ''}</span></summary>
@@ -497,7 +508,7 @@
       : empty('Case này không có assertion.', 'check');
     const ovr = await api.get('/api/overrides');
     const editable = reqs.filter(q => q.path);
-    d.set(tabs([{ id: 'ov', label: 'Tổng quan + Request / Response / cURL', count: reqs.length, html: overview + `<div class="code__label code__label--gap">Request / Response / cURL</div>` + reqHtml }, { id: 'as', label: 'Assertion', count: asserts.length, html: asHtml },
+    d.set(tabs([{ id: 'ov', label: 'Tổng quan + Request / Response / cURL', count: reqs.length, html: `<div class="stack">${overview}</div><div class="code__label code__label--gap">Request / Response / cURL</div>` + reqHtml }, { id: 'as', label: 'Assertion', count: asserts.length, html: asHtml },
       { id: 'ed', label: 'Sửa kiểm tra', html: '<div id="ovBox"></div>' }], 'case'));
     initTabs(d.el);
     if (ovr.error) { d.el.querySelector('#ovBox').innerHTML = errorBox({ title: 'Chưa mở được phần sửa kiểm tra.', msg: ovr.error, retry: 'case:' + key }); return; }
@@ -613,7 +624,7 @@
     const m = JSON.parse(e.data);
     if (m.t.startsWith('ui-')) { if (m.t === 'ui-saved') reports = null; return window.dispatchEvent(new CustomEvent('tool-event', { detail: m })); }   // sự kiện của phần Test UI Web (ui/uitest.js)
     if (!S && ['setup', 'folderDone', 'saved'].includes(m.t)) return;   // chưa tải xong: load() sẽ lấy đủ
-    if (m.t === 'job') { setJob(m.job); xoaLog(); }
+    if (m.t === 'job') { causeFilter = ''; setJob(m.job); xoaLog(); }
     else if (m.t === 'case' && job && m.jobId === job.id) { cases.set(m.c.key, m.c); job.totals = m.totals || job.totals; schedule(); }
     else if (m.t === 'item' && job && m.jobId === job.id) addLog(m);
     else if (m.t === 'done') {

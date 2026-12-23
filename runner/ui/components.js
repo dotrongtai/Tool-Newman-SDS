@@ -103,8 +103,8 @@
     `<button type="button" ${attrs({ class: cx('stat', 'stat--' + key, active && 'is-active', hasValue && 'has-value'), 'data-filter': key, 'aria-pressed': active ? 'true' : 'false', title: 'Lọc: ' + label })}>
       <span class="stat__label">${esc(label)}</span><span class="stat__value">${esc(value)}</span></button>`;
 
-  const chip = ({ label, count, active, value, tip }) =>
-    `<button type="button" ${attrs({ class: cx('chip', active && 'is-active'), 'data-value': value, title: tip || null, 'aria-pressed': active ? 'true' : 'false' })}>${esc(label)}${count != null ? ` · ${esc(count)}` : ''}</button>`;
+  const chip = ({ label, count, active, value, tip, tone }) =>
+    `<button type="button" ${attrs({ class: cx('chip', tone && 'chip--' + tone, active && 'is-active'), 'data-value': value, title: tip || null, 'aria-pressed': active ? 'true' : 'false' })}>${esc(label)}${count != null ? ` · ${esc(count)}` : ''}</button>`;
 
   const totals = t => `<span class="t-pass">PASS ${t.pass || 0}</span> · <span class="t-fail">FAIL ${t.fail || 0}</span> · <span class="t-skip">BỎ QUA ${t.skip || 0}</span> · <span class="t-probe">THĂM DÒ ${t.probe || 0}</span>`;
 
@@ -169,14 +169,19 @@
       <span class="deflist__acts">${btn({ icon: 'chevron', tip: 'Chạy sớm hơn', size: 'sm', variant: 'ghost', cls: 'is-up', disabled: i === 0, attrs: { 'data-act': 'up', 'data-i': i } })}${btn({ icon: 'chevron', tip: 'Chạy muộn hơn', size: 'sm', variant: 'ghost', cls: 'is-down', disabled: i === list.length - 1, attrs: { 'data-act': 'down', 'data-i': i } })}${btn({ icon: 'x', tip: 'Bỏ khỏi danh sách folder chuẩn bị', size: 'sm', variant: 'ghost', attrs: { 'data-act': 'del', 'data-i': i } })}</span></li>`).join('')}</ol>`
     : empty('Không có folder chuẩn bị – mỗi lượt chạy dùng thẳng environment và biến đã nhập. Bật công tắc "Folder chuẩn bị" ở cây folder để thêm.', 'folder');
 
+  /** Gợi ý kiểm tra trong chi tiết case FAIL (cause do tool đoán, báo cáo cũ không có) */
+  const causeBox = n => n ? alert('info', `<b>Có thể do: ${esc(n.ten)}.</b> Cách kiểm tra: ${esc(n.cach)}
+    <div class="u-muted u-xs">Tool đoán theo quy tắc, hãy xem request / response để chắc chắn.</div>`, 'search') : '';
+
   /** Một dòng case trong bảng kết quả (bấm mở panel chi tiết) */
   function caseRow(c, selected) {
     const bad = c.status === 'fail';
+    const nn = bad && c.cause ? ' ' + badge('info', c.cause.ten, 'Nguyên nhân có thể, tool đoán theo quy tắc. Bấm để xem cách kiểm tra') : '';
     const why = c.err && (bad || c.status === 'skip') ? `<div class="case__why">${esc(c.err)}</div>` : '';
     return `<div ${attrs({ class: cx('table__row', 'is-clickable', bad && 'table__row--danger', selected && 'is-selected'), 'data-k': c.key, tabindex: 0, role: 'row', title: 'Bấm để xem request / response' })}>
       <span>${badge(c.status === 'no-test' ? 'idle' : c.status, STATUS[c.status])}</span>
       <span>${method(c.method)}</span>
-      <span class="u-wrap"><span class="case__code">${esc(c.code)}</span> ${esc(c.name.replace(c.code, '').trim())}<div class="u-muted u-xs u-ellipsis">${esc(c.folder)}</div>${why}</span>
+      <span class="u-wrap"><span class="case__code">${esc(c.code)}</span> ${esc(c.name.replace(c.code, '').trim())}${nn}<div class="u-muted u-xs u-ellipsis">${esc(c.folder)}</div>${why}</span>
       <span class="case__http">${http(c.http)}</span>
       <span class="case__time u-muted u-xs">${fmtMs(c.ms)}</span></div>`;
   }
@@ -189,7 +194,7 @@
     const t = x.totals || {}, link = x.saved ? x.saved.html : x.html;
     return `<div class="table__row" role="row">
       <span class="u-xs u-muted">${esc(x.at)}</span>
-      <span class="u-wrap"><b>${esc(runLabel(x))}</b>${x.stopped ? ' ' + badge('skip', 'đã dừng') : ''}${x.compare && x.compare.newFail ? ' ' + badge('fail', x.compare.newFail + ' mới FAIL') : ''}${x.compare && x.compare.fixed ? ' ' + badge('pass', x.compare.fixed + ' hết lỗi') : ''}</span>
+      <span class="u-wrap"><b>${esc(runLabel(x))}</b>${x.stopped ? ' ' + badge('skip', 'đã dừng') : ''}${x.compare && x.compare.newFail ? ' ' + badge('fail', x.compare.newFail + ' mới FAIL') : ''}${x.compare && x.compare.fixed ? ' ' + badge('pass', x.compare.fixed + ' hết lỗi') : ''}${x.chuaCoMoc ? '<div class="u-xs u-muted">Chưa có lần lưu nào của các case này trên environment này để so</div>' : ''}</span>
       <span class="hist__bar">${miniBar(t)}<span class="u-xs">${totals(t)}</span></span>
       <span class="u-xs u-muted">${fmtMs(x.ms)}</span>
       <span class="row row--end">${link ? `<a class="btn btn--sm" href="${esc(link)}" target="_blank" rel="noopener" title="Mở báo cáo HTML trong tab mới">${icon('external', 'btn__icon')}<span>HTML</span></a>` : ''}
@@ -279,5 +284,5 @@
   }
 
   global.C = { esc, attrs, cx, fmtMs, fmtSize, STATUS, ICONS, icon, btn, badge, method, http, dot, alert, empty, noMatch, loading, errorBox, notLoaded, kpi, stat, chip, totals, miniBar, donut, legend, table, code,
-    varRow, folderItem, defaultList, caseRow, runLabel, historyRow, reportRow, toast, confirmModal, drawer, tabs, initTabs, filterBar, withLoading };
+    varRow, folderItem, defaultList, caseRow, causeBox, runLabel, historyRow, reportRow, toast, confirmModal, drawer, tabs, initTabs, filterBar, withLoading };
 })(window);

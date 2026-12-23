@@ -346,6 +346,8 @@ select.input { cursor: pointer; }
 .chip { display: inline-flex; align-items: center; gap: .3rem; max-width: 100%; padding: .15rem .65rem; border: 1px solid color-mix(in srgb, var(--c-fail) 35%, transparent);
   border-radius: var(--r-full); background: var(--c-fail-bg); color: var(--c-fail); font-size: var(--fs-sm); font-weight: 600; cursor: pointer; transition: background var(--t-fast), color var(--t-fast); }
 .chip:hover, .chip.is-active { background: var(--c-danger); color: var(--c-on-danger); }
+.chip--info { border-color: color-mix(in srgb, var(--c-run) 35%, transparent); background: var(--c-run-bg); color: var(--c-run); }
+.chip--info:hover, .chip--info.is-active { background: var(--c-run); color: var(--c-run-bg); }
 .fail-folders { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-top: var(--sp-3); }
 
 /* Tabs */

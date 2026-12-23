@@ -17,6 +17,7 @@ function backend() {
       if (u.pathname === '/login') { const b = JSON.parse(body); return b.password === MAT_KHAU && b.username === TAI_KHOAN ? send(200, { token: TOKEN }) : send(401, { reason: 'Sai mật khẩu' }); }
       if (u.pathname === '/chet') return req.socket.destroy();
       if (u.pathname === '/cham') return setTimeout(() => send(200, { ok: true }), Number(u.searchParams.get('ms')) || 1500);
+      const ma = u.pathname.match(/^\/ma\/(\d{3})/); if (ma) return send(Number(ma[1]), { message: [{ code: u.searchParams.get('loi') || 'X' }] });   // trả đúng mã HTTP được hỏi
       if (u.pathname === '/chap-chon') return send(200, { lan: ++chapChon });
       if (!auth) return send(401, { reason: 'Chưa đăng nhập' });
       if (req.method === 'POST' && u.pathname === '/don') { const b = JSON.parse(body); return b.soLuong > 0 ? send(200, { data: { id: ++seq, code: 'DH' + seq, soLuong: b.soLuong } }) : send(400, { message: [{ code: 'SO_LUONG_SAI', message: 'Số lượng phải lớn hơn 0' }] }); }

@@ -2,13 +2,14 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const { nguyenNhan } = require('../core/api-cause');
 const { actualOf, expectedOf } = require('../core/api-result');
 const { toCurl } = require('../core/curl');
 const { caseCode, isCheckStep } = require('../data/collection');
 const { OUT } = require('../data/paths');
 const { toHtml } = require('./api-html');
 const { toMarkdown } = require('./api-md');
-const { latestData, caseKey, compareRep } = require('./compare');
+const { caseKey, timMoc, compareRep } = require('./compare');
 const { SLOW_MS } = require('./format');
 const { maskForm, mask } = require('../safety/mask');
 
@@ -28,7 +29,7 @@ function buildReport(summary, meta) {
   ex.forEach(e => lastByItem.set(xKey(e), e));
   const order = [];
   ex.forEach(e => { const k = xKey(e); if (!order.includes(k)) order.push(k); });
-  const cases = new Map();
+  const cases = new Map(), goc = new Map();   // goc: dữ liệu chưa cắt ngắn của từng bước, chỉ dùng để đoán nguyên nhân FAIL
   for (const k of order) {
     const e = lastByItem.get(k);
     const item = e.item, iter = multi ? iterOf(e) + 1 : 0;
@@ -56,6 +57,9 @@ function buildReport(summary, meta) {
       curl: toCurl(e.request),
       responseBody: cut(maskForm(mask(resBody))),
     });
+    const buoc = c.steps[c.steps.length - 1];
+    goc.set(buoc, { ten: item.name, urlGoc: item.request && item.request.url ? item.request.url.toString() : '', request: e.request,
+      http: buoc.httpStatus, body: resBody, loiGui: buoc.requestError, moTa: buoc.description, kiemTra: asserts });
   }
   for (const c of cases.values()) {
     const all = c.steps.flatMap(s => s.assertions);
@@ -74,6 +78,7 @@ function buildReport(summary, meta) {
     const chkFail = c.steps.filter(st => st !== main).flatMap(st => st.assertions.filter(a => !a.passed && !a.skipped));
     if (chkFail.length) c.actual += (c.actual ? ' | ' : '') + 'Kiểm tra sau khi tạo: ' + (chkFail[0].error || chkFail[0].name);
     c.ms = c.steps.reduce((a, s) => a + (s.timeMs || 0), 0);
+    if (c.status === 'fail') c.cause = nguyenNhan(c.steps.map(s => goc.get(s)));
   }
   const list = [...cases.values()];
   const tm = summary.run.timings || {};
@@ -100,10 +105,10 @@ function mergeReps(reps, meta) {
   return finishRep(Object.assign(meta, { durationMs: meta.durationMs || dur || undefined, stats: { requests: sum('requests'), assertions: sum('assertions'), assertionsFailed: sum('assertionsFailed') } }), reps.flatMap(r => r.cases));
 }
 
-// Trước khi ghi đè latest.html: so sánh với lần lưu trước (cùng collection) để đánh dấu MỚI FAIL / ĐÃ HẾT LỖI.
+// Trước khi ghi đè latest.html: so sánh với lần lưu trước (cùng collection, cùng environment) để đánh dấu MỚI FAIL / ĐÃ HẾT LỖI.
 function writeRep(rep, label, folders) {
   fs.mkdirSync(OUT, { recursive: true });
-  if (!rep.run.compare) compareRep(rep, latestData());
+  if (!rep.run.compare) compareRep(rep, timMoc(rep));
   const base = path.join(OUT, `${stamp()}_${slug(label) || 'run'}`);
   fs.writeFileSync(base + '.md', toMarkdown(rep));
   fs.writeFileSync(base + '.html', toHtml(rep, 'Kết quả chạy: ' + label));

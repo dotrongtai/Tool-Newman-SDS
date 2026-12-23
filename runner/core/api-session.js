@@ -13,7 +13,7 @@ const { loadOverrides, saveOverrides, overrideCount } = require('../data/overrid
 const { OFF_TAG, CHECK_KINDS, NO_VALUE, checkError } = require('./api-checks');
 const { runNewman } = require('./api-runner');
 const { kiemTra, dong } = require('./preflight');
-const { latestData, compareRep } = require('../report/compare');
+const { caseKey, timMoc, compareRep } = require('../report/compare');
 const { toHtml } = require('../report/api-html');
 const { buildReport, mergeReps, writeRep, folderCases } = require('../report/api-report');
 
@@ -41,7 +41,7 @@ const quenLuotTruoc = () => { lastEnv = null; lastRun = null; };
 const resetSetup = () => { setupEnv = null; setupInfo = { status: 'idle' }; quenLuotTruoc(); };   // đổi file / biến / danh sách mặc định thì phải chạy lại phần chuẩn bị
 
 function keepResult(id, rep, label, folders) {
-  compareRep(rep, latestData());   // so với lần lưu gần nhất (latest.html) để đánh dấu MỚI FAIL / ĐÃ HẾT LỖI
+  compareRep(rep, timMoc(rep));   // so với lần lưu gần nhất cùng collection, cùng environment để đánh dấu MỚI FAIL / ĐÃ HẾT LỖI
   results.set(String(id), { rep, label, folders, saved: null });
   while (results.size > 30) results.delete(results.keys().next().value);
 }
@@ -177,7 +177,14 @@ function makeTracker(j, worker) {
     end: finalize,
   };
 }
-const slim = c => ({ key: c.key, code: c.code, name: c.name, folder: c.folder, status: c.status, err: c.err || '', ms: c.ms, steps: c.steps, expected: c.expected || '', actual: c.actual || '', method: c.method || '', http: c.http });
+const slim = c => ({ key: c.key, code: c.code, name: c.name, folder: c.folder, status: c.status, err: c.err || '', ms: c.ms, steps: c.steps, expected: c.expected || '', actual: c.actual || '', method: c.method || '', http: c.http, cause: c.cause || null });
+// folder chạy xong thì đưa nguyên nhân FAIL (đoán trong báo cáo) lên các case đang hiện trên giao diện
+function ganNguyenNhan(j, rep) {
+  rep.cases.filter(c => c.cause).forEach(c => {
+    const x = j.caseMap && j.caseMap.get(caseKey(c)); if (!x || x.status !== 'fail') return;
+    x.cause = c.cause; emit({ t: 'case', jobId: j.id, c: slim(x), done: j.cases.filter(y => y.final).length, totals: j.totals });
+  });
+}
 function tally(j) {
   const f = j.cases.filter(c => c.final), n = s => f.filter(c => c.status === s).length;
   j.totals = { pass: n('pass'), fail: n('fail'), skip: n('skip'), probe: n('probe'), noTest: n('no-test'), done: f.length };
@@ -205,6 +212,7 @@ async function runSetup() {
     const sum = await r.promise; tr.end();
     setupEnv = sum.environment.toJSON();
     const rep = buildReport(sum, { label: 'SETUP', folders: setup, collection: cfg.collection, environment: cfg.environment, start: st.toLocaleString('vi-VN'), end: new Date().toLocaleString('vi-VN'), aborted: !!sum.aborted });
+    ganNguyenNhan(j, rep);
     const o = { rep }; keepResult(j.id, rep, 'SETUP', setup);
     j.status = sum.aborted ? 'stopped' : 'done'; j.endedAt = Date.now(); j.html = previewUrl(j.id);
     setupInfo = { status: o.rep.run.totals.fail ? 'failed' : (sum.aborted ? 'idle' : 'done'), totals: o.rep.run.totals, html: j.html, at: new Date().toLocaleTimeString('vi-VN') };
@@ -287,7 +295,7 @@ async function runFolders(folders, concurrency, opts) {
       const f = queue.shift(); const tr = makeTracker(j, w);
       const r = runNewman(col, opts.keepVars ? chainEnv : JSON.parse(JSON.stringify(dauEnv)), [f], it => tr.item(it), nmOpts(opts)); j.aborts.push(r.abort);
       try {
-        const sum = await r.promise; tr.end(); const rp = buildReport(sum, {}); reps.push({ f, rep: rp });
+        const sum = await r.promise; tr.end(); const rp = buildReport(sum, {}); reps.push({ f, rep: rp }); ganNguyenNhan(j, rp);
         if (!sum.aborted) envXong = sum.environment.toJSON();
         if (opts.keepVars && !sum.aborted) chainEnv = envXong;
         if (!sum.aborted) { const info = { totals: rp.run.totals, at: new Date().toLocaleTimeString('vi-VN') }; doneFolders.set(f, info); emit({ t: 'folderDone', name: f, info }); }
@@ -303,7 +311,8 @@ async function runFolders(folders, concurrency, opts) {
   if (envXong) { lastEnv = envXong; lastRun = { label, at: new Date().toLocaleTimeString('vi-VN') }; }
   j.status = j.stopReq ? 'stopped' : 'done'; j.endedAt = Date.now(); j.html = previewUrl(j.id);
   j.perFolder = folders.length > 1 ? folders.filter(fn => folderCases(merged, fn).length).map(fn => ({ name: fn.split(' ')[0], url: previewUrl(j.id, fn) })) : [];
-  history.unshift({ id: j.id, label, at: new Date().toLocaleString('vi-VN'), totals: merged.run.totals, compare: merged.run.compare, html: j.html, ms: j.endedAt - j.startedAt, stopped: !!j.stopReq, saved: null });
+  history.unshift({ id: j.id, label, at: new Date().toLocaleString('vi-VN'), totals: merged.run.totals, html: j.html,
+    compare: merged.run.compare, chuaCoMoc: !!merged.run.chuaCoMoc, ms: j.endedAt - j.startedAt, stopped: !!j.stopReq, saved: null });
   emit({ t: 'done', job: publicJob(j) });
 }
 
@@ -331,6 +340,7 @@ function saveResult(id) {
   const r = results.get(String(id)); if (!r) throw bad('Kết quả không còn trong bộ nhớ', 404);
   if (!r.saved) { const o = writeRep(r.rep, r.label, r.folders); r.saved = { html: reportUrl(o.html), md: path.basename(o.md), file: o.html, perFolder: o.perFolder.map(f => path.basename(f)) }; }
   const h = history.find(x => String(x.id) === String(id)); if (h) h.saved = r.saved;
+  if (h && h.label !== 'SETUP') Object.assign(h, { compare: r.rep.run.compare, chuaCoMoc: !!r.rep.run.chuaCoMoc });   // lúc lưu có thể đã có mốc mới để so
   emit({ t: 'saved', id, saved: r.saved, history });
   return r.saved;
 }

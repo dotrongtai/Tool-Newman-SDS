@@ -22,8 +22,9 @@
 - **Kiểm tra trước khi chạy:** bấm **Chạy** thì tool tự kiểm tra biến, server và folder chuẩn bị trước, hoặc bấm **Kiểm tra** để xem mà chưa chạy. Mỗi dòng ghi **Đạt**, **Chú ý** hoặc **Chặn** kèm cách sửa. Riêng server không trả lời hoặc folder chuẩn bị FAIL thì bạn được chọn **Vẫn chạy**.
 
 **6. Xem kết quả** – ô đếm PASS / FAIL / BỎ QUA / THĂM DÒ và thanh tiến độ (bấm ô để lọc). Tab **Kết quả**: case FAIL nằm đầu; bấm vào case để mở panel bên phải: **Tổng quan** (mong muốn / thực tế), **Request / Response**, **Assertion**. Tab **Log trực tiếp**: từng request đang chạy.
+- **Nguyên nhân có thể:** folder chạy xong thì mỗi case FAIL có nhãn (kết nối, đăng nhập, thiếu dữ liệu, BE lỗi, kiểm DB…). Bấm nút nguyên nhân dưới thanh tiến độ để lọc, bấm vào case để xem cách kiểm tra. Tool đoán theo quy tắc nên có thể sai, hãy xem request / response trước khi báo lỗi.
 
-**7. Lưu và xem lại** – bấm **Lưu báo cáo** để ghi báo cáo **HTML + Markdown** vào thư mục `ketqua` (báo cáo tự so với lần lưu trước: **MỚI FAIL / VẪN FAIL / ĐÃ HẾT LỖI**). **Kết quả phiên này** liệt kê các lượt đã chạy từ lúc mở tool; **Báo cáo đã lưu** mở lại file đã lưu; **Tổng quan** hiện số liệu lần chạy gần nhất và các bước còn thiếu.
+**7. Lưu và xem lại** – bấm **Lưu báo cáo** để ghi báo cáo **HTML + Markdown** vào thư mục `ketqua` (báo cáo tự so với lần lưu gần nhất **cùng collection, cùng environment** và có case trùng: **MỚI FAIL / VẪN FAIL / ĐÃ HẾT LỖI**; không có thì ghi "Chưa có lần lưu nào của các case này trên environment này để so"). **Kết quả phiên này** liệt kê các lượt đã chạy từ lúc mở tool; **Báo cáo đã lưu** mở lại file đã lưu; **Tổng quan** hiện số liệu lần chạy gần nhất và các bước còn thiếu.
 
 **Mẹo**
 - Đổi collection, environment hoặc danh sách folder chuẩn bị thì bấm **Chạy folder chuẩn bị** lại.

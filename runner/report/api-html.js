@@ -1,7 +1,8 @@
 /* Báo cáo HTML của phần API. */
 'use strict';
+const { LUU_Y } = require('../core/api-cause');
 const { slimData } = require('./compare');
-const { optText, fmtMs, pretty, SLOW_MS, esc, caseTitle } = require('./format');
+const { optText, fmtMs, pretty, SLOW_MS, CHUA_CO_MOC, esc, caseTitle } = require('./format');
 
 function toHtml(rep, title, cases) {
   const part = !!cases;
@@ -19,9 +20,10 @@ function toHtml(rep, title, cases) {
     list.forEach(c => {
       const [lab, col] = ST[c.status] || [c.status, '#555'];
       const tr = c.trend && TR[c.trend];
-      body += `<details class="case st-${c.status}" data-st="${c.status}" data-tr="${c.trend || ''}" ${c.status === 'fail' ? 'open' : ''}><summary><span class="badge" style="background:${col}">${lab}</span>${tr ? ` <span class="badge" style="background:#fff;color:${tr[1]};border:1px solid ${tr[1]}">${tr[0]}</span>` : ''} <b>${esc(caseTitle(c))}</b> ${esc(c.name.replace(c.code, '').trim())} <span class="muted">· ${esc(fmtMs(c.ms))}</span></summary>`;
+      body += `<details class="case st-${c.status}" data-st="${c.status}" data-tr="${c.trend || ''}" ${c.status === 'fail' ? 'open' : ''}><summary><span class="badge" style="background:${col}">${lab}</span>${tr ? ` <span class="badge" style="background:#fff;color:${tr[1]};border:1px solid ${tr[1]}">${tr[0]}</span>` : ''} <b>${esc(caseTitle(c))}</b> ${esc(c.name.replace(c.code, '').trim())} <span class="muted">· ${esc(fmtMs(c.ms))}</span>${c.cause ? ` <span class="nn">${esc(c.cause.ten)}</span>` : ''}</summary>`;
       body += `<table class="ea"><tr><th>Kết quả mong muốn</th><th>Kết quả hiện tại</th></tr><tr><td>${esc(c.expected || '(không ghi kỳ vọng)')}</td><td class="${c.status === 'fail' ? 'bad' : ''}">${esc(c.actual || '')}</td></tr></table>`;
       if (c.failed && c.failed.length) body += `<div class="errs"><b>Lý do FAIL:</b>${c.failed.map(x => `<div>✖ ${esc(x)}</div>`).join('')}</div>`;
+      if (c.cause) body += `<div class="hd">Có thể do: ${esc(c.cause.ten)}. Cách kiểm tra: ${esc(c.cause.cach)}<div class="muted">${esc(LUU_Y)}</div></div>`;
       c.steps.forEach(s => {
         body += `<div class="step"><div class="sh"><code>${esc(s.method || '')}</code> ${esc(s.name)} <span class="muted">→ HTTP ${esc(s.httpStatus)} · <span class="${s.timeMs >= slowMs ? 'slow' : ''}">${esc(fmtMs(s.timeMs))}</span>${s.tries > 1 ? ` · chạy ${s.tries} lần` : ''}</span></div>`;
         if (s.requestError) body += `<div class="errs">✖ Lỗi gửi request: ${esc(s.requestError)}</div>`;
@@ -52,6 +54,7 @@ button{padding:6px 10px;border:1px solid #d0d7de;border-radius:6px;background:#f
 details.case,details.box{background:#fff;border:1px solid #d0d7de;border-radius:8px;margin:6px 0;padding:6px 12px}
 details.case>summary,details.box>summary{cursor:pointer;padding:2px 0}.badge{color:#fff;border-radius:4px;padding:1px 6px;font-size:12px;font-weight:600}
 .st-fail{border-left:4px solid #cf222e}.errs{background:#ffebe9;border-radius:6px;padding:6px 10px;margin:6px 0;color:#82071e;white-space:pre-wrap}
+.nn{background:#ddf4ff;color:#0a3069;border-radius:4px;padding:1px 6px;font-size:12px;font-weight:600}.hd{background:#ddf4ff;border-radius:6px;padding:6px 10px;margin:6px 0;color:#0a3069}
 .step{border-top:1px dashed #d0d7de;margin-top:8px;padding-top:6px}.sh code{background:#eaeef2;border-radius:4px;padding:0 4px}
 ul.as{margin:4px 0;padding-left:18px;list-style:none}li.ok{color:#1a7f37}li.ko{color:#cf222e}li.sk{color:#6e7781}.em{color:#82071e;margin-left:16px;white-space:pre-wrap}
 pre{background:#f6f8fa;border:1px solid #d0d7de;border-radius:6px;padding:8px;overflow:auto;max-height:360px;font-size:12px}
@@ -61,7 +64,7 @@ table.ea td{padding:6px 8px;border:1px solid #d0d7de;vertical-align:top;white-sp
 </style></head><body>
 <h1>${esc(title)}</h1>
 <div class="meta muted">Chạy lúc ${esc(rep.run.start)} → ${esc(rep.run.end)}${rep.run.durationMs ? ' (' + esc(fmtMs(rep.run.durationMs)) + ')' : ''} · Collection: ${esc(rep.run.collection)} · Environment: ${esc(rep.run.environment)}${opt ? ' · ' + esc(opt) : ''}${rep.run.aborted ? ' · <b class="cfail">bị dừng giữa chừng</b>' : ''}</div>
-${cmp ? `<div class="cmp">So với lần lưu trước (<b>${esc(cmp.label)}</b>, ${esc(cmp.at)}): <b class="cfail">${cmp.newFail} mới FAIL</b> · ${cmp.stillFail} vẫn FAIL · <b style="color:#1a7f37">${cmp.fixed} đã hết lỗi</b></div>` : ''}
+${cmp ? `<div class="cmp">So với lần lưu trước (<b>${esc(cmp.label)}</b>, ${esc(cmp.at)}): <b class="cfail">${cmp.newFail} mới FAIL</b> · ${cmp.stillFail} vẫn FAIL · <b style="color:#1a7f37">${cmp.fixed} đã hết lỗi</b></div>` : rep.run.chuaCoMoc ? `<div class="cmp muted">${esc(CHUA_CO_MOC)}.</div>` : ''}
 <div class="cards">
 <div class="card on" data-f="all"><b>${cases.length}</b>Tổng case</div>
 <div class="card" data-f="pass"><b style="color:#1a7f37">${cnt('pass')}</b>PASS</div>

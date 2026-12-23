@@ -1,7 +1,8 @@
 /* Báo cáo Markdown của phần API. */
 'use strict';
+const { LUU_Y } = require('../core/api-cause');
 const { isCheckStep } = require('../data/collection');
-const { optText, fmtMs, pretty, ST_LABEL, TREND_LABEL, caseTitle } = require('./format');
+const { optText, fmtMs, pretty, ST_LABEL, TREND_LABEL, CHUA_CO_MOC, caseTitle } = require('./format');
 
 function toMarkdown(rep) {
   const t = rep.run.totals, cell = x => String(x === undefined || x === null ? '' : x).replace(/\|/g, '/').replace(/\r?\n/g, ' ');
@@ -17,6 +18,7 @@ function toMarkdown(rep) {
     md += `## So với lần lưu trước (${cmp.label}, ${cmp.at})\n\n- Mới FAIL: **${cmp.newFail}**${cmp.newFail ? ' – ' + rep.cases.filter(c => c.trend === 'new-fail').map(caseTitle).join(', ') : ''}\n`;
     md += `- Vẫn FAIL: ${cmp.stillFail}\n- Đã hết lỗi: ${cmp.fixed}${cmp.fixed ? ' – ' + rep.cases.filter(c => c.trend === 'fixed').map(caseTitle).join(', ') : ''}\n\n`;
   }
+  if (rep.run.chuaCoMoc) md += `## So với lần lưu trước\n\n${CHUA_CO_MOC}.\n\n`;
   const groups = {}; rep.cases.forEach(c => { (groups[c.folder || '(gốc)'] = groups[c.folder || '(gốc)'] || []).push(c); });
   if (Object.keys(groups).length > 1) {
     md += `## Theo folder\n\n| Folder | Case | PASS | FAIL | BỎ QUA | THĂM DÒ | Thời gian |\n|---|---|---|---|---|---|---|\n`;
@@ -26,10 +28,12 @@ function toMarkdown(rep) {
   const fails = rep.cases.filter(c => c.status === 'fail');
   md += `## Case FAIL (${fails.length})\n\n`;
   if (!fails.length) md += 'Không có case FAIL.\n\n';
+  if (fails.some(c => c.cause)) md += `Nguyên nhân ghi ở từng case là phỏng đoán. ${LUU_Y}\n\n`;
   fails.forEach(c => {
     md += `### ${caseTitle(c)} – ${cell(c.name.replace(c.code, '').trim())}${c.trend ? ' `' + TREND_LABEL[c.trend] + '`' : ''}\n\n`;
     md += `- Folder: ${c.folder || '(gốc)'}\n- Kết quả mong muốn: ${cell(c.expected) || '(không ghi kỳ vọng)'}\n- Kết quả hiện tại: ${cell(c.actual)}\n`;
     if (c.failed.length) md += `- Lý do FAIL:\n${c.failed.map(x => '  - ' + cell(x).slice(0, 600)).join('\n')}\n`;
+    if (c.cause) md += `- Nguyên nhân có thể: ${cell(c.cause.ten)}. Cách kiểm tra: ${cell(c.cause.cach)}\n`;
     const bad = c.steps.find(s => s.requestError || s.assertions.some(a => !a.passed && !a.skipped)) || c.steps[0];
     if (bad) {
       md += `- Request lỗi: \`${bad.method || ''} ${bad.url || ''}\` → HTTP ${bad.httpStatus === undefined ? '-' : bad.httpStatus} · ${fmtMs(bad.timeMs)}\n\n`;

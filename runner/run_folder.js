@@ -103,10 +103,12 @@ const progress = it => process.stdout.write(`${String(it.n).padStart(4)} ${MARK[
   const label = folders.length > 3 ? folders.length + '_folder' : folders.map(n => n.split(' ')[0]).join('+');
   const rep = L.buildReport(sum, Object.assign(meta(label, folders, st), { options: Object.assign({}, opts, { dataFile: opts.dataFile ? path.basename(opts.dataFile) : undefined, overrides: L.overrideCount(ov) || undefined }) })); const t = rep.run.totals;
   console.log(`\n===== ${t.cases} case | PASS ${t.pass} | FAIL ${t.fail} | BỎ QUA ${t.skip} | THĂM DÒ ${t.probe} =====`);
-  rep.cases.filter(c => c.status === 'fail').forEach(c => console.log(`✖ ${c.code}${c.iter ? " (vòng " + c.iter + ")" : ""}  mong muốn: ${c.expected}\n         hiện tại: ${c.actual}`));
+  const nn = c => (c.cause ? `\n         có thể do: ${c.cause.ten}. ${c.cause.cach}` : '');
+  rep.cases.filter(c => c.status === 'fail').forEach(c => console.log(`✖ ${c.code}${c.iter ? " (vòng " + c.iter + ")" : ""}  mong muốn: ${c.expected}\n         hiện tại: ${c.actual}${nn(c)}`));
   if (save) {
     const o = L.writeRep(rep, label, folders); const c = rep.run.compare;
     if (c) console.log(`So với lần lưu trước (${c.label}): ${c.newFail} mới FAIL, ${c.stillFail} vẫn FAIL, ${c.fixed} đã hết lỗi`);
+    else if (rep.run.chuaCoMoc) console.log(L.CHUA_CO_MOC + '.');
     console.log('Báo cáo: ' + o.html + '\n         ' + o.md);
   }
   process.exit(t.fail ? 1 : 0);
