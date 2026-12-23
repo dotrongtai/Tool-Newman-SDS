@@ -8,7 +8,8 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { OUT, esc, fmtMs } = require('../lib');
+const { OUT } = require('../data/paths');
+const { esc, fmtMs } = require('./format');
 
 const NHAN = { pass: 'PASS', fail: 'FAIL', skip: 'BỎ QUA', running: 'ĐANG CHẠY' };
 const pad = n => String(n).padStart(2, '0');

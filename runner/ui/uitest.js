@@ -1,6 +1,6 @@
 /* =====================================================================
    Test UI Web: Kho Key · Kịch bản UI · Biến UI · Chạy UI (route #/ui-...).
-   Gọi API /api/ui/* (runner/uitest/routes.js); dựng bằng component trong components.js.
+   Gọi API /api/ui/* (runner/server/ui-routes.js); dựng bằng component trong components.js.
    Sự kiện chạy trực tiếp nhận qua window 'tool-event' do app.js chuyển tiếp.
    ===================================================================== */
 (function () {

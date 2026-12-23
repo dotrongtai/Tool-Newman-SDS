@@ -10,7 +10,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { AUTO } = require('../lib');
+const { AUTO } = require('./paths');
 
 const DIR = path.join(AUTO, 'ui-test');
 const F = { keys: path.join(DIR, 'keys.json'), cases: path.join(DIR, 'cases.json'), vars: path.join(DIR, 'bien.json'), secrets: path.join(DIR, '.bien-mat.json'), khe: path.join(DIR, 'sinh-tu-api.json') };
@@ -129,7 +129,7 @@ function cleanCase(c) {
     id: str(c.id).trim(), ten: str(c.ten).trim(), nhom: str(c.nhom).trim() || 'Chung', moTa: str(c.moTa).trim(),
     mongMuon: str(c.mongMuon).trim(), con: !!c.con, tags: (Array.isArray(c.tags) ? c.tags : str(c.tags).split(',')).map(t => str(t).trim()).filter(Boolean),
     buoc: (Array.isArray(c.buoc) ? c.buoc : []).map(cleanStep), capNhat: c.capNhat || new Date().toISOString(),
-    nguon: c.nguon && c.nguon.loai === 'api' ? { loai: 'api', ma: (c.nguon.ma || []).map(str), bam: str(c.nguon.bam) } : undefined,   // sinh từ test API (tu_api.js)
+    nguon: c.nguon && c.nguon.loai === 'api' ? { loai: 'api', ma: (c.nguon.ma || []).map(str), bam: str(c.nguon.bam) } : undefined,   // sinh từ test API (core/ui-from-api.js)
   };
 }
 // kiểm tra kịch bản: trả danh sách lỗi theo bước (dùng khi lưu và trước khi chạy)
@@ -162,7 +162,7 @@ function load() {
 const saveKeys = keys => writeJson(F.keys, { version: 1, keys: keys.slice().sort((a, b) => (a.nhom + a.key).localeCompare(b.nhom + b.key, 'vi')) });
 const saveCases = cases => writeJson(F.cases, { version: 1, cases });
 const saveVars = (values, caiDat) => writeJson(F.vars, { version: 1, values, caiDat });
-const saveKhe = khe => writeJson(F.khe, khe);   // phần tử màn bán hàng nào dùng key nào (tu_api.js)
+const saveKhe = khe => writeJson(F.khe, khe);   // phần tử màn bán hàng nào dùng key nào (core/ui-from-api.js)
 const saveSecrets = s => { if (Object.keys(s).length) writeJson(F.secrets, s); else if (fs.existsSync(F.secrets)) fs.unlinkSync(F.secrets); };
 
 // key đang được dùng ở những kịch bản / bước nào (để biết sửa key ảnh hưởng tới đâu)

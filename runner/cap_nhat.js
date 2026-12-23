@@ -55,7 +55,7 @@ async function prepare() {
     if (r.code) throw new Error('Cài thư viện ' + deps.join(', ') + ' thất bại, kiểm tra mạng / proxy. ' + errLine(r.out));
   }
   const ui = fs.readdirSync(path.join(HERE, 'ui')).filter(f => f.endsWith('.js')).map(f => ['--check', path.join('ui', f)]);
-  const checks = [['--check', 'server.js'], ...ui, ['-e', "require('./lib'); require('./uitest/routes')"]];
+  const checks = [['--check', 'server.js'], ...ui, ['-e', "require('./server/api-routes'); require('./server/ui-routes')"]];
   for (const a of checks) { const r = await exec(process.execPath, a); if (r.code) throw new Error('Bản mới bị lỗi nên tool giữ bản đang chạy. ' + errLine(r.out)); }
 }
 

@@ -135,12 +135,17 @@ Mã thoát `1` khi có case FAIL (dùng được cho CI chạy trong mạng nộ
 ├── *.sql                          câu SQL tra cứu riêng (không commit)
 ├── ketqua/                        báo cáo (không commit)
 └── runner/                        công cụ chạy test
-    ├── server.js  ui.html         giao diện web
+    ├── server.js  ui.html         mở cổng, chia đường dẫn; trang giao diện
     ├── cap_nhat.js                nút "Cập nhật tool": nạp mã mới, cài thư viện thiếu, tự mở lại
-    ├── lib.js                     chạy Newman, gom kết quả, xuất báo cáo
+    ├── core/                      lớp 1, chạy test: api-runner (Newman), api-session (điều phối lượt chạy API), api-checks, api-result, curl,
+    │                              ui-runner (Playwright), ui-session, ui-picker + ui-overlay (bắt phần tử), ui-from-api (sinh kịch bản từ test API)
+    ├── data/                      lớp 2, dữ liệu: paths (vị trí file), config, collection, variables, overrides, ui-store (Kho Key, kịch bản)
+    ├── server/  ui/               lớp 3: đường dẫn cho giao diện (api-routes, ui-routes) và giao diện
+    ├── safety/  report/           lớp 4: che mật khẩu; báo cáo md / html
+    ├── uitest/                    trang demo và bộ kịch bản mẫu
+    ├── lib.js                     cửa vào chung của phần API cho dòng lệnh và test
     ├── run_folder.js              chạy dòng lệnh
     ├── run_ui.js                  chạy kịch bản UI bằng dòng lệnh
-    ├── uitest/                    Test UI Web: store (lưu key / kịch bản), engine (Playwright), picker + overlay (bắt phần tử), report (báo cáo, tự lưu case lỗi), tu_api (sinh kịch bản từ test API), routes, demo, mau
     ├── test/                      test tự động của tool: api.test.js, uitest.test.js (npm test); mau/ là báo cáo mẫu để so
     ├── .inputs.example.json       mẫu giá trị nhập riêng (bản thật .inputs.json không commit)
     ├── check_secrets.js           quét mật khẩu / token trước khi commit

@@ -14,10 +14,10 @@
 'use strict';
 const fs = require('fs');
 const http = require('http');
-const S = require('./uitest/store');
-const E = require('./uitest/engine');
-const R = require('./uitest/report');
-const { DEMO } = require('./uitest/routes');
+const S = require('./data/ui-store');
+const E = require('./core/ui-runner');
+const R = require('./report/ui-report');
+const { DEMO } = require('./server/ui-routes');
 
 const argv = process.argv.slice(2), has = n => argv.includes('--' + n);
 const arg = n => { const i = argv.indexOf('--' + n); if (i < 0) return ''; const v = argv[i + 1]; if (!v || v.startsWith('--')) throw new Error('Thiếu giá trị sau --' + n); return v; };

@@ -6,10 +6,10 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const E = require('./engine');
-const S = require('./store');
+const E = require('./ui-runner');
+const S = require('../data/ui-store');
 
-const OVERLAY = fs.readFileSync(path.join(__dirname, 'overlay.js'), 'utf8');
+const OVERLAY = fs.readFileSync(path.join(__dirname, 'ui-overlay.js'), 'utf8');
 let ses = null;   // { browser, ctx, page, name }
 let opening = false;
 

@@ -5,8 +5,8 @@
  * Trình duyệt: mặc định dùng Edge / Chrome có sẵn trên máy (không phải tải thêm).
  */
 'use strict';
-const S = require('./store');
-const { maskForm } = require('../lib');
+const S = require('../data/ui-store');
+const { maskForm } = require('../safety/mask');
 
 let PW = null;
 function playwright() {
@@ -155,7 +155,7 @@ function cleanErr(e) {
 
 /* ---------------- chạy 1 bước ---------------- */
 async function doStep(st, step, ctx) {
-  const a = S.ACTION[step.hd], page = st.page;
+  const page = st.page;
   const tmo = ctx.timeout, val = interp(step.gt, ctx.vars);
   const left = missingVars(val).filter(n => !n.startsWith('$'));
   if (left.length && step.hd !== 'goi_kich_ban') throw new Error('Biến chưa có giá trị: ' + left.map(n => '{{' + n + '}}').join(', ') + ' – điền ở trang "Biến & cài đặt" hoặc dùng bước "Đặt biến" / "Lưu chữ vào biến" trước.');

@@ -16,7 +16,7 @@ const SKIP = /^(node_modules|config\.json|\.secrets\.json|\.inputs\.json|sua-kie
 fs.cpSync(SRC, RUN, { recursive: true, filter: f => !SKIP.test(path.relative(SRC, f)) });
 fs.symlinkSync(path.join(SRC, 'node_modules'), path.join(RUN, 'node_modules'), 'junction');
 process.env.EASYPOS_DATA_DIR = tmp;
-const E = require('../uitest/engine'), S = require('../uitest/store'), P = require('../uitest/picker');
+const E = require('../core/ui-runner'), S = require('../data/ui-store'), P = require('../core/ui-picker');
 let srv, base, br, page;
 const env = Object.assign({}, process.env, { EASYPOS_DATA_DIR: tmp, PORT: '18765', UIT_HEADLESS_PICKER: '1' });
 const get = u => fetch(base + '/api/ui/' + u).then(r => r.json());
@@ -66,7 +66,7 @@ test('bắt phần tử: gợi ý cách tìm duy nhất, không kích hoạt nú
 });
 
 test('bắt phần tử rồi lưu ngay trên trang web, key hiện trong Kho Key', async () => {
-  await P.close(); const UI = require('../uitest/routes'), http = require('http'), evs = [];
+  await P.close(); const UI = require('../server/ui-routes'), http = require('http'), evs = [];
   const send = (res, c, b, t) => { res.writeHead(c, { 'Content-Type': t || 'application/json' }); res.end(typeof b === 'string' || Buffer.isBuffer(b) ? b : JSON.stringify(b)); };
   const readBody = q => new Promise(r => { let b = ''; q.on('data', d => { b += d; }); q.on('end', () => r(JSON.parse(b || '{}'))); });
   const web = http.createServer((q, r) => q.url === '/kh' ? send(r, 200, `<title>Khách hàng | EasyPOS</title><button onclick="document.title='BI BAM'"><svg width=20 height=20><path d="M0 0h20v20z"/></svg>Thêm khách</button><i class=x>a</i><i class=x>a</i><iframe src="/kh2"></iframe><script>addEventListener('keydown',()=>{document.title='LOT PHIM'})</script>`, 'text/html; charset=utf-8')
@@ -190,7 +190,7 @@ test('sinh kịch bản UI từ kết quả API rồi chạy thật trên web: l
     // web bị lỗi không chặn vượt tồn: case FAIL, tự lưu html + md + ảnh + file tổng hợp mà không bấm Lưu
     w.suaLoi = 'khong-chan-ton'; await post('run', { ids: ['API_THIEU_TON_1'], opts: { timeout: 1 } }); await finish(); w.suaLoi = ''; await post('run', { ids: ['API_TAM_HUY'], opts: { timeout: 1 } }); await finish(); w.don.clear();
     const loi = path.join(tmp, 'ketqua', 'loi-ui'), dirs = fs.readdirSync(loi).filter(f => /API_THIEU_TON_1$/.test(f)); assert.equal(dirs.length, 1); const files = fs.readdirSync(path.join(loi, dirs[0])).sort(); assert.equal(files.length, 3); assert.match(files[0], /^API_THIEU_TON_1_buoc-\d+\.jpg$/); assert.deepEqual(files.slice(1), ['loi.html', 'loi.md']);
-    const R = require('../uitest/report'), rows = R.docTongHop(); assert.equal(rows[0].id, 'API_THIEU_TON_1'); assert.match(rows[0].loi, /vượt quá số lượng tồn kho/);
+    const R = require('../report/ui-report'), rows = R.docTongHop(); assert.equal(rows[0].id, 'API_THIEU_TON_1'); assert.match(rows[0].loi, /vượt quá số lượng tồn kho/);
     await page.goto(base + '/#/ui-run'); await page.reload(); const [tab] = await Promise.all([page.waitForEvent('popup'), page.getByRole('link', { name: 'Tổng hợp case lỗi' }).click()]); await tab.locator('tbody img').first().scrollIntoViewIfNeeded(); await tab.waitForFunction(() => document.querySelector('tbody img').naturalWidth > 100);
     if (process.env.UIT_SHOT) await tab.screenshot({ path: process.env.UIT_SHOT + '/tong-hop-loi.png' }); await tab.locator('tbody a', { hasText: 'Từng bước' }).first().click(); await tab.getByRole('heading', { name: 'Case UI lỗi' }).waitFor(); await tab.close();
     assert.equal((await fetch(base + '/reports/loi-ui/' + encodeURIComponent('../../runner/config.json'))).status, 404); assert.equal((await fetch(base + '/reports/loi-ui/..%2Flatest.html')).status, 404);
@@ -258,7 +258,7 @@ test('dòng lệnh run_ui.js: mã thoát 0 khi PASS, 1 khi FAIL', async () => {
 });
 
 test('nút Cập nhật tool: bản lỗi thì giữ bản cũ, bản tốt thì tự mở lại và tải lại trang', async () => {
-  const upd = o => fetch(base + '/api/update', o).then(async r => Object.assign(await r.json(), { http: r.status })), f = path.join(RUN, 'uitest', 'store.js'), good = fs.readFileSync(f, 'utf8');
+  const upd = o => fetch(base + '/api/update', o).then(async r => Object.assign(await r.json(), { http: r.status })), f = path.join(RUN, 'data', 'ui-store.js'), good = fs.readFileSync(f, 'utf8');
   const old = await upd(); assert.equal(old.coMoi, false); assert.match(old.mat.join(), /kết quả chạy chưa lưu/);
   assert.equal((await upd({ method: 'POST', headers: { Origin: 'http://web-la.vn' } })).http, 403);
   fs.writeFileSync(f, good + '\n)('); const e = await upd({ method: 'POST' }); assert.equal(e.http, 409); assert.match(e.error, /giữ bản đang chạy.*SyntaxError/); assert.equal((await upd()).id, old.id);

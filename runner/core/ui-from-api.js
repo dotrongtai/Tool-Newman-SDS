@@ -11,13 +11,13 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { OUT } = require('../lib');
-const S = require('./store');
+const { OUT } = require('../data/paths');
+const S = require('../data/ui-store');
 
 /* ---------------- 1. nguồn: lượt chạy API ---------------- */
 const unesc = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
 const pick = (s, re) => { const m = s.match(re); return m ? unesc(m[1]) : ''; };
-// đọc ngược báo cáo HTML do lib.js toHtml tạo ra (test tự động kiểm tra 2 bên luôn khớp nhau)
+// đọc ngược báo cáo HTML do report/api-html.js tạo ra (test tự động kiểm tra 2 bên luôn khớp nhau)
 function readHtml(file) {
   const html = fs.readFileSync(file, 'utf8'), out = [];
   html.split('<details class="case st-').slice(1).forEach(b => {
@@ -59,7 +59,7 @@ const QTY = ['displayQuantity', 'quantity', 'qty', 'soLuong', 'so_luong', 'sl'],
 const num = v => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
 function lines(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
-  for (const [k, v] of Object.entries(body)) if (Array.isArray(v) && v.length && v.every(x => x && typeof x === 'object') && first(v[0], QTY) !== undefined && first(v[0], NAME)) return v;
+  for (const v of Object.values(body)) if (Array.isArray(v) && v.length && v.every(x => x && typeof x === 'object') && first(v[0], QTY) !== undefined && first(v[0], NAME)) return v;
   return Object.entries(body).some(([k, v]) => /^(products|items|lines|details|chiTiet|sanPham)$/i.test(k) && Array.isArray(v) && !v.length) ? [] : null;
 }
 const msgOf = res => { if (!res) return ''; const m = res.message; return String((Array.isArray(m) ? (m[0] || {}).message : m) || res.reason || ''); };
@@ -193,7 +193,7 @@ function sinh(pt, khe) {
     out.push({ id: 'API_' + id, ten, nguon: [...new Set(ma.filter(Boolean))], loai, mongMuon, luuY, buoc: [...mo(), ...buoc], thieu: can });
   };
 
-  const ban = pt.don.filter(d => d.ok && !d.sua), okThuong = ban.filter(d => !d.tam && !KY_THUAT.test(lamGon(d.name)));
+  const ban = pt.don.filter(d => d.ok && !d.sua);
   const sachSe = d => d.hang.every(h => !h.topping.length && !h.lo && !h.tang && h.sl > 0) && !d.cat;
   const don1 = pt.sp.filter(p => p.gia > 0 && !p.topping && !p.lo), nguonSP = p => (ban.find(d => d.hang.some(h => h.ten === p.ten)) || {}).code;
 
