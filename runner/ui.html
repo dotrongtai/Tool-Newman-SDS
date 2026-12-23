@@ -120,7 +120,7 @@
             <div class="search"><span data-icon="search"></span><label class="u-sr" for="varSearch">Tìm biến</label><input class="input" type="search" id="varSearch" placeholder="Tìm biến..."></div>
             <label class="check u-sm"><input type="checkbox" id="onlyNeed"> Chỉ biến cần nhập</label>
           </div>
-          <div id="varsMain"></div>
+          <div id="varsMain"></div><div id="varsNone"></div>
           <details id="moreVars" class="more"><summary id="moreSum"></summary><div id="varsOther"></div></details>
           <div class="card__foot">
             <label class="check u-sm" title="Lưu mật khẩu / token vào runner/.secrets.json trên máy này"><input type="checkbox" id="remember" checked> Ghi nhớ mật khẩu / token trên máy này</label>
@@ -158,7 +158,7 @@
             <div class="tree tree--flush" id="tree" role="group" aria-label="Danh sách folder"></div>
             <div class="card__foot">
               <label class="u-sr" for="conc">Số folder chạy song song</label>
-              <select class="input input--sm" id="conc" title="Số folder chạy song song" style="flex:1 1 9rem">
+              <select class="input input--sm" id="conc" title="Số folder chạy song song">
                 <option value="1">Chạy lần lượt</option><option value="2">Song song 2</option><option value="3">Song song 3</option><option value="4">Song song 4</option>
               </select>
               <button type="button" class="btn btn--sm btn--ghost" id="btnUndone" title="Bỏ dấu đã chạy của mọi folder, không xoá kết quả">Xoá đánh dấu đã chạy</button>

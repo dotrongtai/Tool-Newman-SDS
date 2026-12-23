@@ -86,7 +86,7 @@ test('trên giao diện: mất kết nối thì khoá nút Chạy; tool mở l�
 test('trên giao diện: file hỏng thì nêu tên file ở đầu trang, khoá nút Chạy; sửa xong bấm Thử lại là hết', async () => {
   const f = path.join(RUN, 'sua-kiem-tra.json'), p = await br.newPage(); fs.writeFileSync(f, '{hỏng');
   await p.goto(base + '/#/runner'); const k = p.locator('#fileErrors'); await k.getByText('File sua-kiem-tra.json sai cú pháp JSON').waitFor(); assert.match(await p.locator('#btnRun').getAttribute('title'), /sua-kiem-tra\.json đang lỗi/);
-  fs.unlinkSync(f); await k.getByRole('button', { name: 'Thử lại' }).click(); await k.getByRole('button', { name: 'Thử lại' }).waitFor({ state: 'detached' }); assert.equal(await k.innerText(), ''); await p.close();
+  fs.unlinkSync(f); await k.getByRole('button', { name: 'Thử lại' }).click(); await p.waitForFunction(() => !document.getElementById('fileErrors').innerText.trim()); await p.close();
 });
 
 test('trên giao diện: tự tạo kịch bản FAIL, thấy lý do và ảnh', async () => {
@@ -202,6 +202,34 @@ test('chạy collection API (Newman) vẫn đúng', async () => {
   assert.equal(j.totals.pass, 1); assert.equal(j.totals.fail, 1);
 });
 
+test('trên giao diện: log trực tiếp dùng icon SVG, chữ lạ được escape, chỉ giữ 300 dòng cuối', async () => {
+  const p = await br.newPage(), id = (await fetch(base + '/api/state').then(r => r.json())).job.id; let lan = 0;
+  const dong = Array.from({ length: 1000 }, (_, i) => 'data: ' + JSON.stringify({ t: 'item', jobId: id, worker: 1, mark: ['pass', 'fail', 'wait'][i % 3], name: '<b>R</b> ' + i }) + '\n\n').join('');
+  await p.route('**/api/events', async r => { if (lan++) return r.abort(); await p.locator('#tree .tree__item').first().waitFor({ state: 'attached' }); r.fulfill({ contentType: 'text/event-stream', body: dong }); });
+  await p.goto(base + '/#/runner'); await p.locator('.tabs__tab[data-tab=log]').click(); await p.waitForFunction(() => document.getElementById('cntLog').textContent === '1000');
+  const d = p.locator('#log .log__line'); assert.equal(await d.count(), 300); assert.equal(await d.locator('.log__mark svg').count(), 300);
+  assert.match(await d.last().innerText(), /<b>R<\/b> 999/); assert.match(await p.locator('#live').innerText(), /<b>R<\/b> 999/); await p.close();
+});
+
+// [trang, ô tìm, vùng danh sách, bật thêm bộ lọc khác]
+const LOC = [['collections', 'colSearch', 'colTree'], ['environments', 'varSearch', 'varsMain', p => p.locator('#onlyNeed').check()], ['runner', 'treeSearch', 'tree'], ['runner', 'q', 'rows', p => p.locator('#stats [data-filter=pass]').click()],
+  ['history', 'histSearch', 'hist', p => p.locator('#histFail').check()], ['reports', 'repSearch', 'reports', p => p.locator('[data-rep=md]').click()],
+  ['ui-keys', 'ukSearch', 'ukList', p => p.locator('#ukUnused').check()], ['ui-cases', 'ucSearch', 'ucList'], ['ui-run', 'urSearch', 'urList']];
+test('trên giao diện: 9 ô tìm đều có nút Xoá lọc, tìm không ra thì báo tại chỗ', async () => {
+  const p = await br.newPage({ viewport: { width: 1366, height: 800 } }), errs = []; p.on('pageerror', e => errs.push(e.message));
+  for (const [trang, o, vung, them] of LOC) {
+    await p.goto(base + '/#/' + trang); await p.reload(); const box = p.locator('#' + vung), nut = p.locator(`.toolbar [data-clear=${o}]`), dong = box.locator('.tree__item, .table__row, .uit-item');
+    await dong.first().waitFor(); const n = await dong.count(), hien = () => dong.evaluateAll(x => x.filter(i => i.checkVisibility()).length), dau = await hien();
+    assert.ok(dau > 0, o + ': cần có dữ liệu để thử'); assert.equal(await nut.isVisible(), false, o + ': chưa lọc thì không hiện nút');
+    await p.fill('#' + o, 'zzzz'); assert.equal(await nut.isVisible(), true, o); assert.equal(await hien(), 0, o);
+    await p.locator(`.empty-state [data-clear=${o}]`).click();
+    assert.deepEqual([await p.inputValue('#' + o), await hien(), await dong.count(), await nut.isVisible()], ['', dau, n, false], o + ': bấm Xoá lọc thì về như cũ');
+    if (!them) continue;
+    await them(p); assert.equal(await nut.isVisible(), true, o + ': bộ lọc khác cũng hiện nút'); await nut.click(); assert.deepEqual([await hien(), await nut.isVisible()], [dau, false], o + ': xoá cả bộ lọc khác');
+  }
+  assert.deepEqual(errs, []); await p.close();
+});
+
 test('sinh kịch bản UI từ kết quả API rồi chạy thật trên web: luồng đúng PASS, lỗi tự lưu ra file', async () => {
   const W = require('./web-ban-hang'), w = W.web(); await new Promise(r => w.server.listen(0, '127.0.0.1', r)); const url = 'http://127.0.0.1:' + w.server.address().port, body = o => ({ method: 'POST', body: JSON.stringify(o) });
   try {
@@ -224,7 +252,9 @@ test('sinh kịch bản UI từ kết quả API rồi chạy thật trên web: l
     await page.goto(base + '/#/ui-cases'); await page.reload(); await page.getByRole('button', { name: 'Sinh từ test API' }).click(); const d = page.getByRole('dialog', { name: 'Sinh kịch bản từ test API' });
     await d.getByText('Còn 1 phần tử chưa có key').waitFor(); assert.equal(await d.locator('[data-khe=o_tim]').inputValue(), 'ban.o_tim_san_pham'); if (process.env.UIT_SHOT) { await page.waitForTimeout(400); await page.screenshot({ path: process.env.UIT_SHOT + '/sinh-tu-api.png' }); }
     await d.getByRole('button', { name: `Tạo ${co.length} kịch bản` }).click(); await page.getByText(`Đã tạo ${co.length} kịch bản mới`).waitFor(); await page.locator('#ucList [data-id=API_TAM_HUY]').getByText('thiếu').waitFor();
-    await key('ban_hang.nut_huy_don', '#huy'); let st = await get('state'); assert.equal(st.vars.baseUrl, url); assert.equal(st.vars.taiKhoan, '0900000000'); assert.ok(co.every(id => !st.errors[id].length), JSON.stringify(st.errors));
+    await key('ban_hang.nut_huy_don', '#huy'); let st = await get('state'); assert.equal(st.vars.baseUrl, url); assert.equal(st.vars.taiKhoan, '0900000000');
+    assert.equal(st.vars.tbSuaDon, 'Cập nhật đơn hàng thành công'); assert.equal(st.cases.find(c => c.id === 'API_TAM_HOAN_THANH').buoc.pop().gt, '{{tbSuaDon}}', 'đơn tạm mở lại: web báo cập nhật, không phải tạo mới');
+    assert.ok(co.every(id => !st.errors[id].length), JSON.stringify(st.errors));
 
     // tồn kho lấy từ API lúc vượt tồn, các đơn API sau đó không bán Bánh quy nữa nên số tồn còn đúng tới luồng cuối
     const truoc = w.kho['Bánh quy 0102'].ton; await post('vars', { values: Object.assign({}, st.vars, { api_sp2_ton: String(truoc) }) });
@@ -233,7 +263,9 @@ test('sinh kịch bản UI từ kết quả API rồi chạy thật trên web: l
     assert.ok(!st.runs[0].loi, 'không có FAIL thì không ghi file lỗi');
 
     // web bị lỗi không chặn vượt tồn: case FAIL, tự lưu html + md + ảnh + file tổng hợp mà không bấm Lưu
-    w.suaLoi = 'khong-chan-ton'; await post('run', { ids: ['API_THIEU_TON_1'], opts: { timeout: 1 } }); await finish(); w.suaLoi = ''; await post('run', { ids: ['API_TAM_HUY'], opts: { timeout: 1 } }); await finish(); w.don.clear();
+    w.suaLoi = 'khong-chan-ton'; await post('run', { ids: ['API_THIEU_TON_1'], opts: { timeout: 1 } }); await finish(); w.suaLoi = '';
+    // chờ 4 giây: kịch bản phải đợi thông báo Lưu tạm (1,2 giây) tắt; case PASS không được thêm dòng vào file tổng hợp lỗi
+    await post('run', { ids: ['API_TAM_HUY'], opts: { timeout: 4 } }); st = await finish(); assert.equal(st.job.cases[0].status, 'pass', st.job.cases[0].err); w.don.clear();
     const loi = path.join(tmp, 'ketqua', 'loi-ui'), dirs = fs.readdirSync(loi).filter(f => /API_THIEU_TON_1$/.test(f)); assert.equal(dirs.length, 1); const files = fs.readdirSync(path.join(loi, dirs[0])).sort(); assert.equal(files.length, 3); assert.match(files[0], /^API_THIEU_TON_1_buoc-\d+\.jpg$/); assert.deepEqual(files.slice(1), ['loi.html', 'loi.md']);
     const R = require('../report/ui-report'), rows = R.docTongHop(); assert.equal(rows[0].id, 'API_THIEU_TON_1'); assert.match(rows[0].loi, /vượt quá số lượng tồn kho/);
     await page.goto(base + '/#/ui-run'); await page.reload(); const [tab] = await Promise.all([page.waitForEvent('popup'), page.getByRole('link', { name: 'Tổng hợp case lỗi' }).click()]); await tab.locator('tbody img').first().scrollIntoViewIfNeeded(); await tab.waitForFunction(() => document.querySelector('tbody img').naturalWidth > 100);

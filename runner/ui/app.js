@@ -6,7 +6,7 @@
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
-  const { esc, icon, btn, badge, method, http, alert, empty, loading, errorBox, notLoaded, kpi, stat, chip, totals, donut, legend, table, code, tabs, initTabs,
+  const { esc, icon, btn, badge, method, http, alert, empty, noMatch, filterBar, loading, errorBox, notLoaded, kpi, stat, chip, totals, donut, legend, table, code, tabs, initTabs,
     varRow, folderItem, defaultList, caseRow, runLabel, historyRow, reportRow, toast, confirmModal, drawer, withLoading, fmtMs, STATUS } = window.C;
   // nút hiện spinner trong lúc gọi API, xong thì tính lại trạng thái bật/tắt của mọi nút
   const busy = (el, fn) => withLoading(el, fn).finally(() => buttons());
@@ -153,7 +153,7 @@
     ].join('');
     $('dashJob').textContent = r ? r.label : 'Chưa có lần chạy'; $('dashJob').title = r ? r.label : '';
     $('donut').innerHTML = donut(t, rate == null ? '—' : rate + '%') + legend(t);
-    const p = parts(), mark = s => ({ ok: icon('check'), warn: '!', bad: '!', run: '<span class="spinner"></span>' }[s] || '');
+    const p = parts(), mark = s => ({ ok: icon('check'), warn: icon('warn'), bad: icon('warn'), run: '<span class="spinner"></span>' }[s] || '');
     const hong = loiFile('collection', 'environment');
     const steps = [
       ['files', 'Import collection & environment', hong ? 'File đang lỗi: ' + esc(hong.file) : S.collection && S.environment ? `${esc(S.collectionName || S.collection)}` : 'Kéo thả file Postman export vào trang Collections', 'collections', 'Mở Collections'],
@@ -184,7 +184,7 @@
     $('colCount').textContent = S.collection ? `${top.length} folder · ${nCase} case` : '';
     $('colTree').innerHTML = S.folders.map(f => folderItem(Object.assign({}, f, { setup: isDraftDef(f) }), doneInfo(f), false, false, draft.includes(f.name))).join('') || (colHong ? vungFileHong(colHong)
       : empty('Chưa có collection. Import file, hoặc kéo thả file vào ô bên cạnh.', 'folder', nutImport('collection', 'btnImpCol')));
-    filterTree($('colTree'), $('colSearch').value);
+    veCol();
     const ei = S.envInfo || {};
     $('envInfo').innerHTML = S.environment ? [['File', S.environment], ['Tên', S.envName], ['Base URL', ei.url_epos], ['Tài khoản', ei.userID], ['Công ty', ei.companyId]]
       .filter(x => x[1]).map(([k, v]) => `<span>${k}</span><span class="${k === 'Base URL' || k === 'File' ? 'u-mono' : ''}">${esc(v)}</span>`).join('') : '<span>Environment</span><span>Chưa có – bấm Import environment.</span>';
@@ -195,8 +195,13 @@
     const hit = new Set(items.filter(i => !q || i.dataset.name.toLowerCase().includes(q)).map(i => i.dataset.name));
     if (q) S.folders.forEach(f => { if (f.parent && hit.has(f.name)) hit.add(f.parent); if (f.parent && hit.has(f.parent) && f.parent.toLowerCase().includes(q)) hit.add(f.name); });
     items.forEach(i => { i.hidden = !hit.has(i.dataset.name); });
+    const none = box.querySelector('.tree__none'); if (none) none.remove();
+    if (q && items.length && !hit.size) box.insertAdjacentHTML('beforeend', `<div class="tree__none">${noMatch('Không có folder khớp.', box === $('tree') ? 'treeSearch' : 'colSearch')}</div>`);
+    (box === $('tree') ? locTree : locCol).sync();
   }
-  $('colSearch').oninput = () => filterTree($('colTree'), $('colSearch').value);
+  const veCol = () => filterTree($('colTree'), $('colSearch').value), veTree = () => filterTree($('tree'), $('treeSearch').value);
+  const locCol = filterBar('colSearch', { render: veCol }), locTree = filterBar('treeSearch', { render: veTree });
+  $('colSearch').oninput = veCol; $('treeSearch').oninput = veTree;
 
   /* ---------------- Folder chạy mặc định (bản nháp → Lưu) ---------------- */
   let draft = [], dirty = false;
@@ -267,7 +272,14 @@
     const q = $('varSearch').value.trim().toLowerCase(), need = $('onlyNeed').checked;
     $('page-environments').querySelectorAll('.vars .table__row').forEach(r => { r.hidden = (need && r.dataset.need !== '1') || (q && !r.textContent.toLowerCase().includes(q)); });
     if (q || need) $('moreVars').open = true;
+    // bảng không còn dòng nào khớp thì ẩn cả tiêu đề cột; không bảng nào khớp thì báo và cho xoá lọc
+    const loc = locVar.on() && !!$('varsMain').querySelector('.vars'), het = box => loc && !box.querySelector('.vars .table__row:not([hidden])');
+    const [a, b] = [$('varsMain'), $('varsOther')].map(het);
+    $('varsMain').hidden = a; $('moreVars').classList.toggle('is-none', b);
+    $('varsNone').innerHTML = a && b ? noMatch(need && !q ? 'Không còn biến nào cần nhập.' : 'Không có biến khớp bộ lọc.', 'varSearch') : '';
+    locVar.sync();
   }
+  const locVar = filterBar('varSearch', { active: () => $('onlyNeed').checked, reset: () => { $('onlyNeed').checked = false; }, render: filterVars });
   $('varSearch').oninput = filterVars; $('onlyNeed').onchange = filterVars;
   $('page-environments').addEventListener('click', e => {
     const b = e.target.closest('[data-reveal]'); if (!b) return; const i = $(b.dataset.reveal); const show = i.type === 'password';
@@ -323,9 +335,8 @@
   function renderTree() {
     const sel = new Set(selected());
     $('tree').innerHTML = S.folders.map(f => folderItem(f, doneInfo(f), sel.has(f.name))).join('') || (loiFile('collection') ? vungFileHong(loiFile('collection')) : empty('Chưa có folder. Import collection trước.', 'folder', MO_COL));
-    filterTree($('tree'), $('treeSearch').value); selCount();
+    veTree(); selCount();
   }
-  $('treeSearch').oninput = () => filterTree($('tree'), $('treeSearch').value);
   $('tree').addEventListener('change', e => {
     const i = e.target; if (!i.matches('input[type=checkbox]')) return; const t = $('tree');
     if (!i.dataset.parent) t.querySelectorAll(`input[data-parent="${CSS.escape(i.value)}"]`).forEach(c => { c.checked = false; });
@@ -359,9 +370,11 @@
     if (!S) return;
     const q = $('histSearch').value.trim().toLowerCase(), onlyFail = $('histFail').checked;
     const h = (S.history || []).filter(x => (!q || runLabel(x).toLowerCase().includes(q)) && (!onlyFail || (x.totals || {}).fail));
-    $('hist').innerHTML = (S.history || []).length ? table({ cls: 'hist table--flush', head: ['Thời gian', 'Lượt chạy', 'Kết quả', 'Thời lượng', ''], rows: h.map(historyRow).join(''), emptyText: 'Không có lượt khớp bộ lọc.' })
+    $('hist').innerHTML = (S.history || []).length ? table({ cls: 'hist table--flush', head: ['Thời gian', 'Lượt chạy', 'Kết quả', 'Thời lượng', ''], rows: h.map(historyRow).join(''), none: noMatch('Không có lượt khớp bộ lọc.', 'histSearch') })
       : empty('Chưa có lượt chạy nào trong phiên này.', 'history', MO_CHAY);
+    locHist.sync();
   }
+  const locHist = filterBar('histSearch', { active: () => $('histFail').checked, reset: () => { $('histFail').checked = false; }, render: renderHist });
   $('histSearch').oninput = renderHist; $('histFail').onchange = renderHist;
   document.addEventListener('click', e => { const b = e.target.closest('[data-save]'); if (b) save(b.dataset.save, b); });
   async function save(id, el) { const r = await busy(el, () => api.post('/api/save', { id })); if (r.error) return toast(r.error, 'error'); toast('Đã lưu báo cáo .html và .md vào thư mục ketqua (latest.html / latest.md cũng được cập nhật).', 'success'); reports = null; }
@@ -377,14 +390,16 @@
     reports = r.reports; renderReports(); renderNav();
   }
   function renderReports() {
-    if (!reports) return;   // đang tải hoặc đang hiện khung lỗi
+    locRep.sync(); if (!reports) return;   // đang tải hoặc đang hiện khung lỗi
     const q = $('repSearch').value.trim().toLowerCase();
     const list = reports.filter(x => (!q || x.name.toLowerCase().includes(q)) && (!repKind || x.name.toLowerCase().endsWith('.' + repKind)));
-    $('reports').innerHTML = reports.length ? table({ cls: 'reports table--flush', head: ['', 'File', 'Ngày lưu', 'Dung lượng', ''], rows: list.map(reportRow).join(''), emptyText: 'Không có file khớp bộ lọc.' })
+    $('reports').innerHTML = reports.length ? table({ cls: 'reports table--flush', head: ['', 'File', 'Ngày lưu', 'Dung lượng', ''], rows: list.map(reportRow).join(''), none: noMatch('Không có file khớp bộ lọc.', 'repSearch') })
       : empty('Chưa có báo cáo nào được lưu. Chạy xong bấm Lưu báo cáo.', 'report', MO_CHAY);
   }
+  const locRep = filterBar('repSearch', { active: () => !!repKind, reset: () => chonLoai(''), render: renderReports });
   $('repSearch').oninput = renderReports; $('btnReports').onclick = e => loadReports(e.currentTarget);
-  document.querySelectorAll('[data-rep]').forEach(b => { b.onclick = () => { repKind = b.dataset.rep; document.querySelectorAll('[data-rep]').forEach(x => x.classList.toggle('is-active', x === b)); renderReports(); }; });
+  const chonLoai = k => { repKind = k; document.querySelectorAll('[data-rep]').forEach(x => x.classList.toggle('is-active', x.dataset.rep === k)); };
+  document.querySelectorAll('[data-rep]').forEach(b => { b.onclick = () => { chonLoai(b.dataset.rep); renderReports(); }; });
 
   /* ---------------- lượt chạy + kết quả ---------------- */
   function setJob(j) {
@@ -436,8 +451,11 @@
     const list = [...cases.values()].filter(visible), fails = list.filter(c => c.status === 'fail'), rest = list.filter(c => c.status !== 'fail').reverse();
     $('cntRows').textContent = list.length;
     $('rows').innerHTML = fails.concat(rest).map(c => caseRow(c, c.key === selKey)).join('') ||
-      empty(cases.size ? 'Không có case khớp bộ lọc.' : 'Chưa có kết quả. Chọn folder rồi bấm Chạy.', cases.size ? 'search' : 'play');
+      (cases.size ? noMatch('Không có case khớp bộ lọc.', 'q') : empty('Chưa có kết quả. Chọn folder rồi bấm Chạy.', 'play'));
+    locCase.sync();
   }
+  const locCase = filterBar('q', { active: () => filter !== 'all' || !!folderFilter || $('onlyFail').checked,
+    reset: () => { filter = 'all'; folderFilter = ''; $('onlyFail').checked = false; renderStats(); }, render: renderRows });
   $('rows').addEventListener('click', e => { const r = e.target.closest('.table__row[data-k]'); if (r && !e.target.closest('a')) openCase(r.dataset.k); });
   $('rows').addEventListener('keydown', e => { if (e.key !== 'Enter' && e.key !== ' ') return; const r = e.target.closest('.table__row[data-k]'); if (r) { e.preventDefault(); openCase(r.dataset.k); } });
   $('q').oninput = renderRows; $('onlyFail').onchange = renderRows;
@@ -475,11 +493,11 @@
         ${q.curl ? `<div class="curl-box"><button type="button" class="btn btn--sm" data-copy-curl>${icon('copy', 'btn__icon')}<span>Copy cURL</span></button>${code(q.curl, 'cURL (thay <TOKEN> bằng token thật)')}</div>` : ''}</div></details>`).join('')
       : empty('Không có request nào được ghi lại.', 'report');
     const asHtml = asserts.length ? `<ul class="asserts">${asserts.map(a => `<li class="assert ${a.skipped ? 'is-skip' : a.ok ? 'is-ok' : 'is-bad'}">
-        <span class="assert__mark">${a.skipped ? '–' : a.ok ? icon('check') : icon('x')}</span><span class="u-wrap">${esc(a.name)}${a.err ? `<div class="assert__err">${esc(a.err)}</div>` : ''}<div class="u-muted u-xs">${esc(a.step)}</div></span></li>`).join('')}</ul>`
+        <span class="assert__mark">${a.skipped ? icon('minus') : a.ok ? icon('check') : icon('x')}</span><span class="u-wrap">${esc(a.name)}${a.err ? `<div class="assert__err">${esc(a.err)}</div>` : ''}<div class="u-muted u-xs">${esc(a.step)}</div></span></li>`).join('')}</ul>`
       : empty('Case này không có assertion.', 'check');
     const ovr = await api.get('/api/overrides');
     const editable = reqs.filter(q => q.path);
-    d.set(tabs([{ id: 'ov', label: 'Tổng quan + Request / Response / cURL', count: reqs.length, html: overview + `<div class="code__label" style="margin-top:12px">Request / Response / cURL</div>` + reqHtml }, { id: 'as', label: 'Assertion', count: asserts.length, html: asHtml },
+    d.set(tabs([{ id: 'ov', label: 'Tổng quan + Request / Response / cURL', count: reqs.length, html: overview + `<div class="code__label code__label--gap">Request / Response / cURL</div>` + reqHtml }, { id: 'as', label: 'Assertion', count: asserts.length, html: asHtml },
       { id: 'ed', label: 'Sửa kiểm tra', html: '<div id="ovBox"></div>' }], 'case'));
     initTabs(d.el);
     if (ovr.error) { d.el.querySelector('#ovBox').innerHTML = errorBox({ title: 'Chưa mở được phần sửa kiểm tra.', msg: ovr.error, retry: 'case:' + key }); return; }
@@ -514,7 +532,7 @@
             ${own.length ? own.map(n => `<label class="check u-sm ov__row"><input type="checkbox" data-off="${esc(n)}" ${o.off.includes(n) ? '' : 'checked'}> <span class="u-wrap ${o.off.includes(n) ? 'u-muted ov__offname' : ''}">${esc(n)}</span></label>`).join('') : '<div class="u-muted u-sm">(không có)</div>'}
             ${o.off.filter(n => !own.includes(n)).map(n => `<label class="check u-sm ov__row"><input type="checkbox" data-off="${esc(n)}"> <span class="u-wrap u-muted ov__offname">${esc(n)} (không thấy ở lần chạy này)</span></label>`).join('')}
             <div class="ov__h u-xs u-muted">Kiểm tra thêm</div>
-            ${o.add.length ? o.add.map((c, j) => `<div class="ov__row u-sm"><span class="u-grow u-wrap">✚ ${esc(label(c))}</span><button type="button" class="btn btn--sm btn--ghost" data-del="${j}" title="Xoá kiểm tra này">Xoá</button></div>`).join('') : '<div class="u-muted u-sm">(chưa có)</div>'}
+            ${o.add.length ? o.add.map((c, j) => `<div class="ov__row u-sm">${icon('plus')}<span class="u-grow u-wrap">${esc(label(c))}</span><button type="button" class="btn btn--sm btn--ghost" data-del="${j}" title="Xoá kiểm tra này">Xoá</button></div>`).join('') : '<div class="u-muted u-sm">(chưa có)</div>'}
             <div class="ov__form">
               <select class="input input--sm" data-f="kind" aria-label="Loại kiểm tra">${kindOpts}</select>
               <input class="input input--sm" data-f="path" list="ovf${i}" placeholder="Tên trường, vd data.id" aria-label="Trường">
@@ -569,15 +587,24 @@
   }
 
   /* ---------------- log trực tiếp ---------------- */
+  // dấu trạng thái của một request: icon + chữ cho trình đọc màn hình
+  const dau = m => ({ fail: icon('x') + '<span class="u-sr">Lỗi</span>', wait: icon('clock') + '<span class="u-sr">Đang chờ</span>' }[m] || icon('check') + '<span class="u-sr">Đạt</span>');
+  // log về dồn dập khi chạy song song: gom lại, 100 ms vẽ một lần, chỉ giữ 300 dòng cuối
+  let logCho = [], logHen = null;
   function addLog(m) {
-    const box = $('log'), el = document.createElement('div');
-    el.className = 'log__line log__line--' + (m.mark || 'pass');
-    el.innerHTML = `<span class="log__time">${new Date().toLocaleTimeString('vi-VN')}</span><span class="log__mark">${m.mark === 'fail' ? '✖' : m.mark === 'wait' ? '…' : '✔'}</span>${m.worker > 1 || (job && job.concurrency > 1) ? `<span class="log__w">#${esc(m.worker)}</span>` : ''}<span class="u-wrap">${esc(m.name)}</span>`;
-    const stick = box.scrollTop + box.clientHeight >= box.scrollHeight - 20;
-    box.appendChild(el); while (box.children.length > 300) box.firstChild.remove();
-    if (stick) box.scrollTop = box.scrollHeight;
-    $('cntLog').textContent = ++logN;
+    logCho.push(Object.assign({ gio: new Date().toLocaleTimeString('vi-VN') }, m)); if (logCho.length > 300) logCho.shift();
+    logN++; if (!logHen) logHen = setTimeout(veLog, 100);
   }
+  function veLog() {
+    logHen = null; const box = $('log'), m = logCho[logCho.length - 1]; $('cntLog').textContent = logN; if (!m) return;
+    const stick = box.scrollTop + box.clientHeight >= box.scrollHeight - 20, nhieu = job && job.concurrency > 1;
+    box.insertAdjacentHTML('beforeend', logCho.map(x => `<div class="log__line log__line--${esc(x.mark || 'pass')}"><span class="log__time">${x.gio}</span><span class="log__mark">${dau(x.mark)}</span>
+      ${x.worker > 1 || nhieu ? `<span class="log__w">#${esc(x.worker)}</span>` : ''}<span class="u-wrap">${esc(x.name)}</span></div>`).join(''));
+    logCho = []; while (box.children.length > 300) box.firstElementChild.remove();
+    if (stick) box.scrollTop = box.scrollHeight;
+    if (job) { $('live').innerHTML = dau(m.mark) + ' ' + esc(m.name); $('live').title = m.name; }
+  }
+  const xoaLog = () => { logCho = []; logN = 0; $('log').innerHTML = ''; $('cntLog').textContent = 0; };
 
   /* ---------------- sự kiện trực tiếp từ server ---------------- */
   const es = new EventSource('/api/events'); let rt = null;
@@ -586,9 +613,9 @@
     const m = JSON.parse(e.data);
     if (m.t.startsWith('ui-')) { if (m.t === 'ui-saved') reports = null; return window.dispatchEvent(new CustomEvent('tool-event', { detail: m })); }   // sự kiện của phần Test UI Web (ui/uitest.js)
     if (!S && ['setup', 'folderDone', 'saved'].includes(m.t)) return;   // chưa tải xong: load() sẽ lấy đủ
-    if (m.t === 'job') { setJob(m.job); $('log').innerHTML = ''; logN = 0; $('cntLog').textContent = 0; }
+    if (m.t === 'job') { setJob(m.job); xoaLog(); }
     else if (m.t === 'case' && job && m.jobId === job.id) { cases.set(m.c.key, m.c); job.totals = m.totals || job.totals; schedule(); }
-    else if (m.t === 'item' && job && m.jobId === job.id) { $('live').textContent = (m.mark === 'fail' ? '✖ ' : m.mark === 'wait' ? '… ' : '✔ ') + m.name; $('live').title = m.name; addLog(m); }
+    else if (m.t === 'item' && job && m.jobId === job.id) addLog(m);
     else if (m.t === 'done') {
       setJob(m.job); api.get('/api/state').then(s => { if (!s.error) { S = s; render(); } });
       const f = (m.job.totals || {}).fail || 0;

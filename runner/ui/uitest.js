@@ -6,7 +6,7 @@
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
-  const { esc, attrs, cx, icon, btn, badge, alert, empty, loading, errorBox, notLoaded, stat, table, code, toast, confirmModal, drawer, withLoading, fmtMs } = window.C;
+  const { esc, attrs, cx, icon, btn, badge, alert, empty, noMatch, filterBar, loading, errorBox, notLoaded, stat, table, code, toast, confirmModal, drawer, withLoading, fmtMs } = window.C;
   const call = async (url, opt) => {
     try { return await (await fetch(url, opt || { signal: AbortSignal.timeout(30000) })).json(); }   // chỉ đọc dữ liệu thì chờ tối đa 30 giây
     catch (e) { return { error: e.name === 'TimeoutError' ? 'Tool không trả lời sau 30 giây.' : 'Không gọi được tool (cửa sổ chay_test.bat đã đóng?).' }; }
@@ -61,7 +61,7 @@
       <div class="uit-pick__row"><label class="u-sr" for="ukUrl">Địa chỉ web</label><input class="input" id="ukUrl" value="${esc(url)}" placeholder="https://... hoặc {{baseUrl}}">
       ${btn({ id: 'ukOpen', label: o ? 'Đi tới trang này' : 'Mở web để bắt phần tử', icon: 'target', variant: 'primary' })}${o ? btn({ id: 'ukClose', label: 'Đóng trình duyệt' }) : ''}</div>
       ${o ? alert('info', `<b>Chỉ bấm trong cửa sổ ${esc({ msedge: 'Microsoft Edge', chrome: 'Google Chrome' }[U.picker.browser] || 'trình duyệt')} do tool mở</b> (cạnh dưới trang có nút "Bật bắt phần tử"). Trình duyệt bạn đang dùng hằng ngày không bắt được key.<div>${esc(lastPick || 'Chưa nhận phần tử nào.')}</div>`, 'target') : ''}
-      <ol class="u-sm u-muted u-wrap" style="margin:0;padding-left:1.2rem"><li>Trong cửa sổ tool mở, đăng nhập và vào đúng màn hình cần test.</li><li><b>Lấy cả màn (Alt+K):</b> tool viền xanh chỗ đã có key, viền cam chỗ chưa có, rồi lưu các key được tick một lần.</li><li><b>Lấy từng phần tử (Alt+X):</b> bấm vào nút, ô hoặc chữ cần lấy rồi bấm <b>Lưu key</b> ở góc phải trang. Dùng cho chữ như Tổng tiền, thông báo.</li></ol>`;
+      <ol class="uit-guide u-sm u-muted u-wrap"><li>Trong cửa sổ tool mở, đăng nhập và vào đúng màn hình cần test.</li><li><b>Lấy cả màn (Alt+K):</b> tool viền xanh chỗ đã có key, viền cam chỗ chưa có, rồi lưu các key được tick một lần.</li><li><b>Lấy từng phần tử (Alt+X):</b> bấm vào nút, ô hoặc chữ cần lấy rồi bấm <b>Lưu key</b> ở góc phải trang. Dùng cho chữ như Tổng tiền, thông báo.</li></ol>`;
     $('ukOpen').onclick = async e => { const u = $('ukUrl').value.trim(); if (!u) return toast('Điền địa chỉ web trước.', 'error'); localStorage.setItem('uit-url', u); await post('picker/open', { url: u }, e.currentTarget); load(); };   // tải lại cả khi lỗi: trình duyệt có thể đã mở nhưng trang không vào được
     if (o) $('ukClose').onclick = async e => { await post('picker/close', {}, e.currentTarget); U.picker.open = false; renderPick(); };
   }
@@ -81,6 +81,7 @@
     renderSoat();
     const g = $('ukGroup').value, groups = [...new Set(U.keys.map(k => k.nhom))].sort((a, b) => a.localeCompare(b, 'vi'));
     $('ukGroup').innerHTML = opt('', 'Mọi màn hình', g) + groups.map(x => opt(x, x, g)).join('');
+    locKey.sync();
     const q = $('ukSearch').value.trim().toLowerCase(), un = $('ukUnused').checked;
     const list = U.keys.filter(k => (!g || k.nhom === g) && (!un || !U.usage[k.key]) && (!q || (k.key + ' ' + k.moTa + ' ' + k.nhom + ' ' + k.tim.map(l => l.value + ' ' + (l.name || '')).join(' ')).toLowerCase().includes(q)));
     if (!U.keys.length) { $('ukList').innerHTML = empty('Kho đang trống. Mở web ở trên để bắt phần tử, bấm Thêm key, hoặc nạp bộ mẫu.', 'target', sampleBtn()); return; }
@@ -91,8 +92,9 @@
           <div class="u-sm u-wrap">${esc(locText(k.tim[0]))}${k.tim.length > 1 ? ` <span class="u-muted u-xs">+${k.tim.length - 1} dự phòng</span>` : ''}${k.trong ? `<div class="u-xs u-muted">trong ${esc(k.trong)}</div>` : ''}</div>
           <div class="u-xs u-muted" title="${esc(ids.join(', '))}">${ids.length ? 'Dùng ở ' + ids.length + ' nơi' : 'Chưa dùng'}</div>
           <div class="row row--end">${['test|target|Thử key trên trang đang mở', 'edit|edit|Sửa', 'del|trash|Xoá'].map(x => { const [a, ic, t] = x.split('|'); return btn({ icon: ic, tip: t, size: 'sm', variant: 'ghost', attrs: { 'data-act': a, 'data-key': k.key } }); }).join('')}</div></div>`; }).join(''); });
-    $('ukList').innerHTML = table({ cls: 'uit-keys table--flush', head: ['Key', 'Cách tìm', 'Đang dùng', ''], rows: html, emptyText: 'Không có key khớp bộ lọc.' });
+    $('ukList').innerHTML = table({ cls: 'uit-keys table--flush', head: ['Key', 'Cách tìm', 'Đang dùng', ''], rows: html, none: noMatch('Không có key khớp bộ lọc.', 'ukSearch') });
   }
+  const locKey = filterBar('ukSearch', { active: () => !!$('ukGroup').value || $('ukUnused').checked, reset: () => { $('ukGroup').value = ''; $('ukUnused').checked = false; }, render: renderKeys });
   ['ukSearch', 'ukGroup', 'ukUnused'].forEach(id => $(id).addEventListener('input', renderKeys));
   $('ukAdd').onclick = () => keyForm({});
   $('ukList').addEventListener('click', async e => {
@@ -118,14 +120,14 @@
         <label class="check u-xs" title="Bật: phải đúng y hệt, không chỉ chứa"><input type="checkbox" data-l="exact" ${l.exact ? 'checked' : ''}> Đúng y hệt</label>
         <input class="input input--sm uit-loc__nth" type="number" data-l="nth" aria-label="Thứ mấy nếu trùng" title="Có nhiều phần tử giống nhau thì lấy cái thứ mấy (1 = đầu, -1 = cuối)" placeholder="Thứ mấy" value="${esc(l.nth || '')}">
         ${act('up', i, 'chevron', 'Ưu tiên hơn', { cls: 'is-up', disabled: !i })}${act('rm', i, 'x', 'Bỏ cách này', { disabled: k.tim.length < 2 })}<div class="uit-loc__hint">${esc(b.hint || '')}</div></div>`; };
-    KF.d.set(`<div class="uit-form" style="margin-top:.75rem">
+    KF.d.set(`<div class="uit-form uit-form--gap">
       <div class="field"><label class="field__label" for="kfKey">Tên key</label><input class="input input--mono" id="kfKey" value="${esc(k.key)}" placeholder="dang_nhap.nut_dang_nhap"><span class="field__hint">Mẫu: màn_hình.tên_phần_tử, không dấu cách</span></div>
       <div class="field"><label class="field__label" for="kfNhom">Màn hình</label><input class="input" id="kfNhom" list="kfNhoms" value="${esc(k.nhom)}" placeholder="Đăng nhập"><datalist id="kfNhoms">${groups.map(g => opt(g, g)).join('')}</datalist></div>
       <div class="field is-wide"><label class="field__label" for="kfMoTa">Mô tả</label><input class="input" id="kfMoTa" value="${esc(k.moTa)}" placeholder="Nút Đăng nhập màu xanh"></div>
       <div class="field is-wide"><label class="field__label" for="kfTrong">Chỉ tìm bên trong key (tuỳ chọn)</label><input class="input input--mono" id="kfTrong" list="kfKeys" value="${esc(k.trong)}" placeholder="để trống = tìm cả trang"><datalist id="kfKeys">${U.keys.filter(x => x.key !== KF.old).map(x => `<option value="${esc(x.key)}">${esc(x.moTa)}</option>`).join('')}</datalist></div></div>
-      <h3 class="field__label" style="margin:.5rem 0 0">Cách tìm (thử lần lượt từ trên xuống)</h3>${k.tim.map(loc).join('')}
+      <h3 class="field__label uit-sub">Cách tìm (thử lần lượt từ trên xuống)</h3>${k.tim.map(loc).join('')}
       <div>${btn({ label: 'Thêm cách dự phòng', icon: 'plus', size: 'sm', attrs: { 'data-act': 'add' } })}</div>
-      ${sug.length ? `<div><h3 class="field__label" style="margin:0">Gợi ý từ phần tử vừa bấm</h3>${sug.map((s, i) => `<div class="uit-sug">${badge(s.n === 1 ? 'pass' : 'warn', s.n === 1 ? 'duy nhất' : s.n + ' chỗ trùng')}<span class="u-grow u-wrap">${esc(s.moTa)}</span>${act('sug', i, 'plus', 'Thêm vào cách tìm')}</div>`).join('')}</div>` : ''}
+      ${sug.length ? `<div><h3 class="field__label uit-sub uit-sub--flat">Gợi ý từ phần tử vừa bấm</h3>${sug.map((s, i) => `<div class="uit-sug">${badge(s.n === 1 ? 'pass' : 'warn', s.n === 1 ? 'duy nhất' : s.n + ' chỗ trùng')}<span class="u-grow u-wrap">${esc(s.moTa)}</span>${act('sug', i, 'plus', 'Thêm vào cách tìm')}</div>`).join('')}</div>` : ''}
       <div id="kfTest"></div>
       <div class="row row--end">${btn({ label: 'Thử key', icon: 'target', tip: 'Tìm trên trang web đang mở', attrs: { 'data-act': 'test' } })}${btn({ label: 'Lưu key', icon: 'save', variant: 'primary', attrs: { 'data-act': 'save' } })}</div>`);
   }
@@ -166,8 +168,10 @@
     if (!U) return;
     const q = $('ucSearch').value.trim().toLowerCase(), list = U.cases.filter(c => !q || (c.id + ' ' + c.ten + ' ' + c.nhom).toLowerCase().includes(q));
     $('ucList').innerHTML = !U.cases.length ? empty('Chưa có kịch bản.', 'steps', sampleBtn()) : [...new Set(list.map(c => c.nhom))].map(g => `<div class="uit-group">${esc(g)}</div>` + list.filter(c => c.nhom === g).map(c =>
-      `<button type="button" class="${cx('uit-item', E && E.old === c.id && 'is-active')}" data-id="${esc(c.id)}"><span class="u-grow u-wrap"><b class="u-sm">${esc(c.id)}</b><br><span class="u-sm">${esc(c.ten)}</span></span>${c.con ? badge('info', 'con', 'Kịch bản con, dùng lại trong kịch bản khác') : ''}${(U.errors[c.id] || []).length ? badge('warn', 'thiếu', U.errors[c.id].join('\n')) : ''}</button>`).join('')).join('') || empty('Không có kịch bản khớp.');
+      `<button type="button" class="${cx('uit-item', E && E.old === c.id && 'is-active')}" data-id="${esc(c.id)}"><span class="u-grow u-wrap"><b class="u-sm">${esc(c.id)}</b><br><span class="u-sm">${esc(c.ten)}</span></span>${c.con ? badge('info', 'con', 'Kịch bản con, dùng lại trong kịch bản khác') : ''}${(U.errors[c.id] || []).length ? badge('warn', 'thiếu', U.errors[c.id].join('\n')) : ''}</button>`).join('')).join('') || noMatch('Không có kịch bản khớp.', 'ucSearch');
+    locKb.sync();
   }
+  const locKb = filterBar('ucSearch', { render: renderCaseList });
   $('ucSearch').oninput = renderCaseList;
   const canLeave = async () => !E || !E.dirty || confirmModal({ title: 'Bỏ thay đổi chưa lưu?', body: 'Kịch bản ' + E.c.id + ' có thay đổi chưa lưu.', okLabel: 'Bỏ thay đổi', danger: true });
   async function openCase(c, isNew) { if (!await canLeave()) return; E = { c: JSON.parse(JSON.stringify(c)), old: isNew ? null : c.id, dirty: !!isNew, trial: null }; renderCaseList(); renderEditor(); }
@@ -265,10 +269,10 @@
     $('ucEdit').innerHTML = `<div class="card__head"><h2 class="card__title u-grow">${E.old ? esc(E.old) : 'Kịch bản mới'}</h2><span id="ueDirty">${E.dirty ? badge('warn', 'Chưa lưu') : ''}</span></div>
       <div class="uit-form">${f('ueId', 'Mã', 'id', 'TC_UI_001')}${f('ueNhom', 'Nhóm', 'nhom', 'Bán hàng')}${f('ueTags', 'Tag (cách nhau dấu phẩy)', 'tags', 'smoke')}${f('ueTen', 'Tên kịch bản', 'ten', 'Đăng nhập thành công', 'is-wide')}${f('ueMM', 'Kết quả mong muốn', 'mongMuon', 'Vào được màn Bán hàng', 'is-wide')}
       <label class="check u-sm is-wide"><input type="checkbox" id="ueCon" ${c.con ? 'checked' : ''}> Kịch bản con (vd Đăng nhập): để kịch bản khác gọi lại, không tự chọn khi bấm "Tất cả" ở Chạy UI</label></div>
-      <h3 class="field__label" style="margin:1rem 0 .5rem">Các bước</h3>
+      <h3 class="field__label uit-sub uit-sub--steps">Các bước</h3>
       <datalist id="ueKeys">${U.keys.map(k => `<option value="${esc(k.key)}">${esc(k.moTa + ' · ' + k.nhom)}</option>`).join('')}</datalist>
       <ol class="uit-steps">${c.buoc.map((s, i) => stepRow(s, i, c.buoc.length)).join('')}</ol>
-      <div class="row row--wrap" style="margin-top:.75rem">${btn({ label: 'Thêm bước', icon: 'plus', variant: 'secondary', attrs: { 'data-act': 'add' } })}<span class="u-grow"></span>
+      <div class="row row--wrap row--gap">${btn({ label: 'Thêm bước', icon: 'plus', variant: 'secondary', attrs: { 'data-act': 'add' } })}<span class="u-grow"></span>
         ${E.old ? btn({ icon: 'trash', tip: 'Xoá kịch bản', variant: 'ghost', attrs: { 'data-act': 'delcase' } }) + btn({ label: 'Nhân bản', icon: 'copy', attrs: { 'data-act': 'dupcase' } }) : ''}
         ${btn({ label: 'Lưu & chạy thử', icon: 'play', tip: 'Lưu rồi chạy riêng kịch bản này, có hiện trình duyệt', disabled: running(), disabledReason: 'Đang có lượt chạy', attrs: { 'data-act': 'trial' } })}${btn({ label: 'Lưu', icon: 'save', variant: 'primary', attrs: { 'data-act': 'savecase' } })}</div>`;
   }
@@ -312,7 +316,7 @@
     if (!keep) { V = Object.entries(U.vars).map(([k, v]) => ({ k, v })).concat(U.secretNames.map(k => ({ k, v: '', an: true, co: true }))); if (!V.length) V = [{ k: 'baseUrl', v: '' }, { k: 'taiKhoan', v: '' }, { k: 'matKhau', v: '', an: true }]; }
     $('uvBox').innerHTML = `<div class="uit-vars">${V.map((x, i) => `<div class="uit-var" data-v="${i}"><input class="input input--mono" data-f="k" aria-label="Tên biến" value="${esc(x.k)}" placeholder="tenBien"><input ${attrs({ class: 'input', 'data-f': 'v', 'aria-label': 'Giá trị', type: x.an ? 'password' : 'text', autocomplete: 'new-password', value: x.v, placeholder: x.an && x.co ? '•••••• đã lưu, để trống nếu giữ nguyên' : x.k === 'baseUrl' ? 'https://... địa chỉ web cần test' : 'Giá trị' })}>
       <label class="check u-sm" title="Ẩn: lưu riêng trên máy này, che trong báo cáo, không xuất ra file"><input type="checkbox" data-f="an" ${x.an ? 'checked' : ''}> Ẩn</label>${act('del', i, 'trash', 'Xoá biến')}</div>`).join('')}</div>
-      <div class="row row--wrap" style="margin-top:.75rem">${btn({ label: 'Thêm biến', icon: 'plus', variant: 'secondary', attrs: { 'data-act': 'add' } })}<span class="u-grow u-xs u-muted">Mật khẩu / token phải tick Ẩn. Biến baseUrl tự ghép vào trước địa chỉ bắt đầu bằng "/".</span>${btn({ label: 'Lưu biến', icon: 'save', variant: 'primary', attrs: { 'data-act': 'save' } })}</div>`;
+      <div class="row row--wrap row--gap">${btn({ label: 'Thêm biến', icon: 'plus', variant: 'secondary', attrs: { 'data-act': 'add' } })}<span class="u-grow u-xs u-muted">Mật khẩu / token phải tick Ẩn. Biến baseUrl tự ghép vào trước địa chỉ bắt đầu bằng "/".</span>${btn({ label: 'Lưu biến', icon: 'save', variant: 'primary', attrs: { 'data-act': 'save' } })}</div>`;
   }
   $('uvBox').addEventListener('input', e => { const f = e.target.dataset.f; if (!f) return; const x = V[+e.target.closest('[data-v]').dataset.v]; varsDirty = true; if (f === 'an') { x.an = e.target.checked; renderVars(true); } else x[f] = e.target.value; });
   $('uvBox').addEventListener('click', async e => {
@@ -345,9 +349,10 @@
     if (!U) return;
     [...sel].forEach(id => { if (!U.cases.some(c => c.id === id)) sel.delete(id); }); const list = shown();
     $('urList').innerHTML = !U.cases.length ? empty('Chưa có kịch bản.', 'steps', sampleBtn()) : [...new Set(list.map(c => c.nhom))].map(g => `<div class="uit-group">${esc(g)}</div>` + list.filter(c => c.nhom === g).map(c => { const r = job && job.cases.find(x => x.id === c.id);
-      return `<label class="uit-item"><input type="checkbox" value="${esc(c.id)}" ${sel.has(c.id) ? 'checked' : ''}><span class="u-grow u-wrap u-sm"><b>${esc(c.id)}</b> ${esc(c.ten)}</span>${r && ['pass', 'fail'].includes(r.status) ? stBadge(r.status) : c.con ? badge('info', 'con') : ''}</label>`; }).join('')).join('') || empty('Không có kịch bản khớp.');
-    $('urCount').textContent = sel.size ? sel.size + ' đã chọn' : 'Chưa chọn';
+      return `<label class="uit-item"><input type="checkbox" value="${esc(c.id)}" ${sel.has(c.id) ? 'checked' : ''}><span class="u-grow u-wrap u-sm"><b>${esc(c.id)}</b> ${esc(c.ten)}</span>${r && ['pass', 'fail'].includes(r.status) ? stBadge(r.status) : c.con ? badge('info', 'con') : ''}</label>`; }).join('')).join('') || noMatch('Không có kịch bản khớp.', 'urSearch');
+    locRun.sync(); $('urCount').textContent = sel.size ? sel.size + ' đã chọn' : 'Chưa chọn';
   }
+  const locRun = filterBar('urSearch', { render: renderRunList });
   $('urSearch').oninput = renderRunList;
   $('urList').addEventListener('change', e => { if (e.target.checked) sel.add(e.target.value); else sel.delete(e.target.value); $('urCount').textContent = sel.size ? sel.size + ' đã chọn' : 'Chưa chọn'; renderActs(); });
   document.querySelectorAll('[data-ursel]').forEach(b => { b.onclick = () => { const m = b.dataset.ursel, f = new Set((job ? job.cases : []).filter(c => c.status === 'fail').map(c => c.id)); if (m !== 'all') sel.clear(); let thieu = 0; shown().forEach(c => { if (m === 'all' && !c.con && (U.errors[c.id] || []).length) thieu++; else if (m === 'all' ? !c.con : m === 'fail' && f.has(c.id)) sel.add(c.id); }); renderRunList(); renderActs(); if (thieu) toast(`Không chọn ${thieu} kịch bản còn thiếu key (có nhãn "thiếu" ở trang Kịch bản UI).`); if (m === 'fail' && !f.size) toast('Lượt chạy gần nhất không có FAIL.'); }; });
@@ -370,9 +375,9 @@
     const w = s => (tot ? n(s) / tot * 100 : 0) + '%'; $('urBar').innerHTML = `<i class="bg-pass" style="width:${w('pass')}"></i><i class="bg-fail" style="width:${w('fail')}"></i><i class="bg-skip" style="width:${w('skip')}"></i><i class="bg-run is-pulse" style="width:${w('running')}"></i>`;
     $('urTitle').textContent = job ? `${job.label} · ${running() ? 'đang chạy' : job.status === 'stopped' ? 'đã dừng' : job.status === 'error' ? 'lỗi' : 'xong sau ' + fmtMs(job.endedAt - job.startedAt)}` : 'Tick kịch bản rồi bấm Chạy.';
     const rows = cs.filter(c => fil === 'all' || c.status === fil).map(c => `<div ${attrs({ class: cx('table__row is-clickable', c.status === 'fail' && 'table__row--danger'), role: 'button', tabindex: 0, 'data-id': c.id, title: 'Bấm để xem từng bước' })}><span>${stBadge(c.status)}</span><span class="u-wrap"><b>${esc(c.id)}</b> ${esc(c.ten)}${c.err ? `<div class="case__why">${esc(c.err)}</div>` : ''}</span><span class="u-xs u-muted">${fmtMs(c.ms)}</span></div>`).join('');
-    $('urRows').innerHTML = (job && job.error ? `<div style="padding:.75rem">${alert('error', esc(job.error), 'alert')}</div>` : '') + (tot ? table({ cls: 'uit-res table--flush', head: ['Kết quả', 'Kịch bản', 'Thời gian'], rows, emptyText: 'Không có kịch bản ở trạng thái này.' }) : empty('Chưa chạy lượt nào.', 'play'));
+    $('urRows').innerHTML = (job && job.error ? `<div class="uit-joberr">${alert('error', esc(job.error), 'alert')}</div>` : '') + (tot ? table({ cls: 'uit-res table--flush', head: ['Kết quả', 'Kịch bản', 'Thời gian'], rows, emptyText: 'Không có kịch bản ở trạng thái này.' }) : empty('Chưa chạy lượt nào.', 'play'));
     $('urLoi').innerHTML = U.coLoi ? `<a class="btn btn--sm" href="/reports/loi-ui/tong-hop-loi.html" target="_blank" rel="noopener" title="Lỗi của mọi lần chạy, kèm ảnh lúc lỗi. Nằm trong thư mục ketqua/loi-ui">${icon('external', 'btn__icon')}<span>Tổng hợp case lỗi</span></a>` : '';
-    $('urHist').innerHTML = U.runs.length ? U.runs.map(r => `<div class="uit-item" style="cursor:default"><span class="u-xs u-muted">${esc(new Date(r.at).toLocaleTimeString('vi-VN'))}</span><span class="u-grow u-sm u-wrap"><b>${esc(r.label)}</b> <span class="t-pass">PASS ${r.totals.pass}</span> · <span class="t-fail">FAIL ${r.totals.fail}</span></span>${r.loi ? `<a class="btn btn--sm btn--ghost" href="${esc(r.loi.html)}" target="_blank" rel="noopener" title="Đã tự lưu ${r.loi.n} case lỗi kèm ảnh">Case lỗi</a>` : ''}
+    $('urHist').innerHTML = U.runs.length ? U.runs.map(r => `<div class="uit-item uit-item--static"><span class="u-xs u-muted">${esc(new Date(r.at).toLocaleTimeString('vi-VN'))}</span><span class="u-grow u-sm u-wrap"><b>${esc(r.label)}</b> <span class="t-pass">PASS ${r.totals.pass}</span> · <span class="t-fail">FAIL ${r.totals.fail}</span></span>${r.loi ? `<a class="btn btn--sm btn--ghost" href="${esc(r.loi.html)}" target="_blank" rel="noopener" title="Đã tự lưu ${r.loi.n} case lỗi kèm ảnh">Case lỗi</a>` : ''}
       <a class="btn btn--sm" href="${r.saved ? esc(r.saved.html) : '/api/ui/preview?run=' + r.id}" target="_blank" rel="noopener">HTML</a>${r.saved ? `<a class="btn btn--sm btn--ghost" href="${esc(r.saved.md)}" target="_blank" rel="noopener">MD</a>` : btn({ label: 'Lưu báo cáo', size: 'sm', variant: 'secondary', attrs: { 'data-save-ui': r.id } })}</div>`).join('') : empty('Chưa có lượt chạy.', 'history');
   }
   $('urHist').addEventListener('click', e => { const b = e.target.closest('[data-save-ui]'); if (b) saveRun(b.dataset.saveUi, b); });
@@ -384,7 +389,7 @@
     if (done) { const r = await call('/api/ui/result?run=' + job.id); if (!r.error) c = r.cases.find(x => x.id === id) || c; }
     const img = s => done && s.coAnh ? `<a href="/api/ui/anh?run=${job.id}&amp;id=${encodeURIComponent(id)}&amp;no=${encodeURIComponent(s.no)}" target="_blank" rel="noopener"><img class="uit-shot" loading="lazy" alt="Ảnh màn hình bước ${esc(s.no)}" src="/api/ui/anh?run=${job.id}&amp;id=${encodeURIComponent(id)}&amp;no=${encodeURIComponent(s.no)}"></a>` : '';
     drawer({ title: esc(c.id + ' – ' + c.ten), sub: stBadge(c.status) + `<span class="u-muted">${fmtMs(c.ms)}</span>`, html: `${c.mongMuon ? `<p class="u-sm"><b>Kết quả mong muốn:</b> ${esc(c.mongMuon)}</p>` : ''}${c.err ? alert('error', esc(c.err), 'alert') : ''}
-      <ol class="uit-steps">${(c.steps || []).map(s => `<li class="uit-step is-${esc(s.status)}" style="grid-template-columns:2.4rem minmax(0,1fr) auto"><span class="uit-step__no">${esc(s.no)}</span><span class="u-wrap u-sm"><b>${esc(s.label)}</b>${s.key ? ` <code>${esc(s.key)}</code>` : ''}${s.gt ? ` ${esc(s.gt)}` : ''}</span><span class="u-xs u-muted">${fmtMs(s.ms)}</span>
+      <ol class="uit-steps">${(c.steps || []).map(s => `<li class="uit-step uit-step--view is-${esc(s.status)}"><span class="uit-step__no">${esc(s.no)}</span><span class="u-wrap u-sm"><b>${esc(s.label)}</b>${s.key ? ` <code>${esc(s.key)}</code>` : ''}${s.gt ? ` ${esc(s.gt)}` : ''}</span><span class="u-xs u-muted">${fmtMs(s.ms)}</span>
         ${s.err || s.note || s.expected || s.coAnh ? `<div class="uit-step__msg ${s.status === 'fail' ? 'is-err' : ''}">${esc(s.err || s.note || (s.expected ? 'Mong muốn ' + s.expected + ', thực tế ' + s.actual : ''))}${img(s)}</div>` : ''}</li>`).join('') || empty('Chưa có bước nào chạy.')}</ol>
       ${(c.net || []).length ? code(c.net.map(n => `Bước ${n.buoc}: ${n.method} ${n.url} → ${n.http ? 'HTTP ' + n.http : 'không kết nối được'}\n${n.body}`).join('\n\n'), 'API bị lỗi trong lúc chạy') : ''}
       ${(c.console || []).length ? code(c.console.join('\n'), 'Lỗi console trình duyệt') : ''}` });

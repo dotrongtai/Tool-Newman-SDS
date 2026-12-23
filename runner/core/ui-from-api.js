@@ -185,7 +185,7 @@ function sinh(pt, khe) {
     ...(o.donVi ? [...b('dat_bien', '', 'donVi=' + o.donVi), ...b('bam', 'o_don_vi'), ...b('bam', 'don_vi')] : []),
     ...(String(sl) === '1' ? [] : nhapSL(sl)), ...(o.giam ? b('nhap', 'o_giam_dong', tien(o.giam)) : []) ];
   const bamTT = () => [...b('bam', 'nut_thanh_toan'), ...b('bam_neu_co', 'nut_xac_nhan')];
-  const xong = tong => [...(tong ? b('kt_so_tien', 'tong_tien', tien(tong)) : []), ...bamTT(), ...b('kt_trang_co_chu', '', '{{tbBanThanhCong}}')];
+  const xong = (tong, tb = '{{tbBanThanhCong}}') => [...(tong ? b('kt_so_tien', 'tong_tien', tien(tong)) : []), ...bamTT(), ...b('kt_trang_co_chu', '', tb)];
   const hetTB = () => b('cho_het_chu', '', '{{tbBanThanhCong}}', 'Đợi thông báo của đơn trước tắt để không nhận nhầm');
   const chan = (hetTon, nut) => [...(nut || [...b('bam_neu_co', 'nut_thanh_toan'), ...b('bam_neu_co', 'nut_xac_nhan')]), ...(hetTon ? b('kt_trang_co_chu', '', '{{tbVuotTon}}') : []), ...b('kt_trang_khong_chu', '', '{{tbBanThanhCong}}')];
   const add = (id, ten, ma, mongMuon, buoc, loai, luuY = '') => {
@@ -220,12 +220,17 @@ function sinh(pt, khe) {
   /* luồng đơn tạm */
   const tam = ban.filter(d => d.tam && sachSe(d) && d.hang.length), sua = pt.don.filter(d => d.ok && d.sua), p1 = don1[0];
   if (tam.length && p1) {
-    const luu = (p, sl) => [...them(p, sl), ...b('bam', 'nut_luu_tam'), ...b('kt_trang_co_chu', '', '{{tbLuuTam}}')], moLai = () => [...b('bam', 'ds_don_tam'), ...b('bam', 'don_tam')], g = p1.donGiaCoThue;
-    if (pt.hoanThanh) add('TAM_HOAN_THANH', 'Lưu tạm, mở lại rồi thanh toán', [tam[0].code, pt.hoanThanh.code], 'Đơn tạm mở lại đúng tổng tiền và thanh toán được', [...luu(p1, 2), ...moLai(), ...xong(g * 2)], 'Đơn tạm');
+    const luu = (p, sl) => [...them(p, sl), ...b('bam', 'nut_luu_tam'), ...b('kt_trang_co_chu', '', '{{tbLuuTam}}')], g = p1.donGiaCoThue;
+    // đơn mở lại thì web báo theo kiểu sửa đơn, không phải tạo mới; đợi thông báo Lưu tạm tắt trước để không nhận nhầm
+    const moLai = () => [...b('cho_het_chu', '', '{{tbLuuTam}}', 'Đợi thông báo Lưu tạm tắt để không nhận nhầm'), ...b('bam', 'ds_don_tam'), ...b('bam', 'don_tam')];
+    const xongTam = tong => xong(tong, '{{tbSuaDon}}');
+    if (pt.hoanThanh) add('TAM_HOAN_THANH', 'Lưu tạm, mở lại rồi thanh toán', [tam[0].code, pt.hoanThanh.code],
+      'Đơn tạm mở lại đúng tổng tiền và thanh toán được', [...luu(p1, 2), ...moLai(), ...xongTam(g * 2)], 'Đơn tạm');
     if (pt.huy) add('TAM_HUY', 'Lưu tạm, mở lại rồi huỷ đơn', [tam[0].code, pt.huy.code], 'Huỷ được đơn tạm', [...luu(p1, 2), ...moLai(), ...b('bam', 'nut_huy'), ...b('bam_neu_co', 'nut_xn_huy'), ...b('kt_trang_co_chu', '', '{{tbHuyDon}}')], 'Đơn tạm');
-    if (sua.length) add('TAM_SUA_SL', 'Lưu tạm, mở lại sửa số lượng rồi thanh toán', [tam[0].code, sua[0].code], 'Tổng tiền tính theo số lượng mới', [...luu(p1, 2), ...moLai(), ...nhapSL(3), ...xong(g * 3)], 'Đơn tạm');
+    if (sua.length) add('TAM_SUA_SL', 'Lưu tạm, mở lại sửa số lượng rồi thanh toán', [tam[0].code, sua[0].code],
+      'Tổng tiền tính theo số lượng mới', [...luu(p1, 2), ...moLai(), ...nhapSL(3), ...xongTam(g * 3)], 'Đơn tạm');
     const them2 = sua.find(d => d.hang.length > 1 && new Set(d.hang.map(h => h.ten)).size > 1), p2 = don1[1];
-    if (them2 && p2) add('TAM_THEM_SP', 'Lưu tạm, mở lại thêm sản phẩm rồi thanh toán', [tam[0].code, them2.code], 'Đơn có đủ sản phẩm cũ và mới, tổng tiền đúng', [...luu(p1, 2), ...moLai(), ...them(p2, 1), ...xong(g * 2 + p2.donGiaCoThue)], 'Đơn tạm');
+    if (them2 && p2) add('TAM_THEM_SP', 'Lưu tạm, mở lại thêm sản phẩm rồi thanh toán', [tam[0].code, them2.code], 'Đơn có đủ sản phẩm cũ và mới, tổng tiền đúng', [...luu(p1, 2), ...moLai(), ...them(p2, 1), ...xongTam(g * 2 + p2.donGiaCoThue)], 'Đơn tạm');
   }
 
   /* từng case API có thao tác tương đương trên UI, mỗi kiểu lấy 1 case */
@@ -270,7 +275,7 @@ function sinh(pt, khe) {
   let hetTon = msg(d => vuot.includes(d), 'vượt quá số lượng tồn kho'); const cat = hetTon.lastIndexOf(')'); if (cat > 0) hetTon = hetTon.slice(cat + 1).trim(); pt.sp.forEach(p => { hetTon = hetTon.replace(p.ten, '').trim(); });
   const huyMsg = pt.huy ? msgOf(parseJson((pt.huy.steps.find(s => /cancel|huy/i.test(s.url)) || {}).res)).replace(/[!.]+$/, '') : '';
   // cấu hình: chỉ điền khi người dùng chưa có, vì chữ trên web có thể khác thông báo của API
-  const cauHinh = { baseUrl: pt.baseUrl, taiKhoan: pt.login ? pt.login.taiKhoan : '', tbBanThanhCong: msg(d => d.ok && !d.tam && !d.sua, 'thành công'), tbLuuTam: msg(d => d.ok && d.tam && !d.sua, 'thành công'), tbVuotTon: hetTon, tbHuyDon: huyMsg || 'thành công' };
+  const cauHinh = { baseUrl: pt.baseUrl, taiKhoan: pt.login ? pt.login.taiKhoan : '', tbBanThanhCong: msg(d => d.ok && !d.tam && !d.sua, 'thành công'), tbLuuTam: msg(d => d.ok && d.tam && !d.sua, 'thành công'), tbSuaDon: msg(d => d.ok && d.sua, 'thành công'), tbVuotTon: hetTon, tbHuyDon: huyMsg || 'thành công' };
   return { luong: out, con, boQua, bien: V, cauHinh };
 }
 

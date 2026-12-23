@@ -19,6 +19,7 @@
 **4. (Tuỳ chọn) Folder chuẩn bị** (menu → **Collections**) – cho các folder phải chạy trước mọi lượt (đăng nhập, tạo dữ liệu dùng chung). Bật công tắc **Folder chuẩn bị** ở các folder đó, xếp thứ tự bằng mũi tên, bấm **Lưu** (lưu riêng cho từng collection). Có danh sách thì bấm **Chạy folder chuẩn bị** trên thanh trên cùng và đợi xong. Không chọn folder nào thì bỏ qua bước này – bấm Chạy là chạy thẳng với environment + biến đã nhập.
 
 **5. Chạy test** (menu → **Chạy test**) – tick folder muốn chạy (nút nhanh: **Tất cả / Chưa chạy / Có FAIL / Bỏ chọn**), chọn chạy lần lượt hoặc song song, bấm **Chạy** trên thanh trên cùng. Muốn dừng giữa chừng thì bấm **Dừng**.
+- **Kiểm tra trước khi chạy:** bấm **Chạy** thì tool tự kiểm tra biến, server và folder chuẩn bị trước, hoặc bấm **Kiểm tra** để xem mà chưa chạy. Mỗi dòng ghi **Đạt**, **Chú ý** hoặc **Chặn** kèm cách sửa. Riêng server không trả lời hoặc folder chuẩn bị FAIL thì bạn được chọn **Vẫn chạy**.
 
 **6. Xem kết quả** – ô đếm PASS / FAIL / BỎ QUA / THĂM DÒ và thanh tiến độ (bấm ô để lọc). Tab **Kết quả**: case FAIL nằm đầu; bấm vào case để mở panel bên phải: **Tổng quan** (mong muốn / thực tế), **Request / Response**, **Assertion**. Tab **Log trực tiếp**: từng request đang chạy.
 
@@ -27,8 +28,10 @@
 **Mẹo**
 - Đổi collection, environment hoặc danh sách folder chuẩn bị thì bấm **Chạy folder chuẩn bị** lại.
 - Nút nào đang mờ: rê chuột vào, chú thích cho biết còn thiếu gì.
+- Đang tìm hoặc đang lọc thì cạnh ô tìm có nút **Xoá lọc**: bấm một lần là xoá chữ tìm và bỏ mọi bộ lọc của danh sách đó.
 - **Tuỳ chọn chạy** (trang Chạy test, dưới danh sách folder) – giống Collection Runner của Postman và thêm:
   - **Giữ biến giữa các folder** (mặc định bật): folder sau dùng token / id do folder trước set, không cần gói vào 1 folder cha. Bật thì chạy lần lượt.
+  - **Tiếp tục từ lượt trước** (mặc định tắt): lượt mới dùng luôn token / id của lượt vừa xong, không quay về biến ban đầu. Chỉ giữ trong bộ nhớ: tắt tool hoặc chạy lại folder chuẩn bị là mất.
   - **Số vòng lặp**, **File dữ liệu** CSV / JSON (mỗi dòng 1 vòng, cột = biến `{{ten_cot}}`; file lưu ở `runner/du-lieu`, không commit).
   - **Nghỉ giữa request** (ms), **Chờ mỗi request tối đa** (giây), **Dừng ở lỗi đầu tiên**.
 - **Sửa kiểm tra (assertion) không cần biết code**: trang Chạy test → bấm vào case → tab **Sửa kiểm tra**. Bỏ tick để tắt một kiểm tra sai; thêm kiểm tra mới bằng cách chọn loại (Mã HTTP, Trường trong response, Nội dung response, Thời gian phản hồi, Header), chọn phép so sánh (=, ≠, chứa, >, <, có, rỗng…) và điền giá trị. Ô "Trường" gợi ý sẵn các trường của response lần chạy trước kèm giá trị. Phần sửa lưu ở `runner/sua-kiem-tra.json` trên máy (không commit), file collection giữ nguyên nên import lại từ Postman không mất. Chạy lại folder để áp dụng; báo cáo ghi kiểm tra đã tắt là "(đã tắt trên tool)", kiểm tra thêm có tiền tố `[Sửa]`. Chạy dòng lệnh cũng dùng phần sửa này.

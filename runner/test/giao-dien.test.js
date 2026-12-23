@@ -55,6 +55,19 @@ test('không có chữ nhỏ hơn 12px, lớp xếp chồng chỉ dùng token --
   assert.deepEqual([...CSS.matchAll(/z-index\s*:\s*([^;}]+)/g)].map(m => m[1].trim()).filter(v => !v.startsWith('var(--z-')), []);
 });
 
+test('icon chỉ dùng SVG, không viết style thẳng trong HTML (trừ độ rộng thanh tiến độ)', () => {
+  const loi = [], doc = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const bo = s => s.replace(/<!--[\s\S]*?-->/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/ .*$/gm, '');
+  for (const f of ['ui.html', 'ui/app.js', 'ui/components.js', 'ui/uitest.js']) bo(doc(f)).split('\n').forEach(d => {
+    const kyTu = d.match(/[\u2300-\u27BF\u2B00-\u2BFF]|[\u{1F000}-\u{1FAFF}]/u); if (kyTu) loi.push(`${f}: ký tự ${kyTu[0]} dùng làm icon`);
+    for (const m of d.matchAll(/style="(?!width:\$\{)[^"]*"/g)) loi.push(`${f}: ${m[0]}`);
+  });
+  assert.deepEqual(loi, []);
+  const coIcon = new Set([...doc('ui/components.js').matchAll(/^ {4}(\w+): '<(?:path|rect|circle)/gm)].map(m => m[1]));
+  const goi = ['ui.html', 'ui/app.js', 'ui/uitest.js', 'ui/components.js'].flatMap(f => [...doc(f).matchAll(/(?:\bicon\('|\bicon: '|data-icon=")(\w+)/g)].map(m => m[1]));
+  assert.deepEqual([...new Set(goi)].filter(n => !coIcon.has(n)), [], 'tên icon không có trong ICONS');
+});
+
 test('nhãn trên giao diện theo từ điển trong UX_REFERENCE.md, không còn nhãn cũ', () => {
   const CU = /Chạy mặc định|[Ff]older (chạy )?mặc định|>Mặc định<|'Mặc định'|Bỏ làm mờ|Lưu kết quả|Lịch sử chạy|bấm Run|>Run<|Mở Runner|Các lần chạy UI trong phiên/;
   const boChuThich = s => s.replace(/<!--[\s\S]*?-->/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/ .*$/gm, '');
