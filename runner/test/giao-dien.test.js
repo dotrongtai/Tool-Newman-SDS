@@ -1,0 +1,56 @@
+/*
+ * Test tự động cho giao diện: đọc ui/styles.css và so với design-system/tool-newman-sds/MASTER.md (độ tương phản, cỡ chữ, token).
+ * Không cần trình duyệt. Chạy: cd runner && npm run test:giao-dien
+ */
+'use strict';
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+
+const CSS = fs.readFileSync(path.join(__dirname, '..', 'ui', 'styles.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const khoiRoot = css => { const i = css.indexOf(':root {'); return css.slice(css.indexOf('{', i) + 1, css.indexOf('}', i)); };
+const docToken = khoi => Object.fromEntries([...khoi.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map(m => [m[1], m[2].trim()]));
+const SANG = docToken(khoiRoot(CSS)), TOI = Object.assign({}, SANG, docToken(khoiRoot(CSS.slice(CSS.indexOf('prefers-color-scheme: dark')))));
+
+function mau(theme, ten) {   // giá trị hex của token, đi theo var(--...) nếu token trỏ sang token khác
+  const v = theme[ten]; assert.ok(v, 'thiếu token ' + ten);
+  const tro = v.match(/^var\((--[\w-]+)\)$/); if (tro) return mau(theme, tro[1]);
+  assert.match(v, /^#[0-9a-f]{6}$/i, `${ten} phải là màu hex 6 số, đang là "${v}"`); return v;
+}
+function doSang(hex) {   // độ sáng tương đối theo WCAG 2
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+function tuongPhan(a, b) { const [x, y] = [doSang(a), doSang(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); }
+
+const NEN = ['--c-bg', '--c-surface', '--c-surface-2', '--c-surface-hover'];
+const CHU = [   // [chữ, các nền chữ đó nằm trên]: tối thiểu 4.5:1
+  ['--c-text', [...NEN, '--c-primary-soft']], ['--c-text-muted', NEN], ['--c-primary-text', ['--c-surface', '--c-surface-2', '--c-primary-soft']],
+  ['--c-on-primary', ['--c-primary', '--c-primary-hover', '--c-primary-active']], ['--c-on-danger', ['--c-danger']],
+  ...['pass', 'fail', 'skip', 'run', 'probe', 'warn'].map(t => [`--c-${t}`, [`--c-${t}-bg`, '--c-surface']]),
+  ...['--m-get', '--m-post', '--m-put', '--m-patch', '--m-delete', '--http-2xx', '--http-3xx', '--http-4xx', '--http-5xx', '--http-none'].map(t => [t, ['--c-surface']]),
+  ['--c-side-text', ['--c-side', '--c-side-2', '--c-side-hover']], ['--c-side-muted', ['--c-side', '--c-side-2']], ['--c-code-text', ['--c-code-bg']],
+];
+const VIEN = [['--c-input-border', ['--c-surface']], ['--c-focus', ['--c-bg', '--c-surface']]];   // viền mang nghĩa: tối thiểu 3:1
+
+for (const [ten, theme] of [['sáng', SANG], ['tối', TOI]]) {
+  test(`theme ${ten}: chữ đạt 4.5:1, viền ô nhập và focus đạt 3:1`, () => {
+    const loi = [];
+    for (const [ds, min] of [[CHU, 4.5], [VIEN, 3]]) for (const [chu, nen] of ds) for (const n of nen) {
+      const t = tuongPhan(mau(theme, chu), mau(theme, n)); if (t < min) loi.push(`${chu} trên ${n}: ${t.toFixed(2)}:1, cần ${min}:1`);
+    }
+    assert.deepEqual(loi, []);
+  });
+}
+
+test('mọi token được dùng đều đã khai báo', () => {
+  const khai = new Set([...CSS.matchAll(/(--[\w-]+)\s*:/g)].map(m => m[1]));
+  assert.deepEqual([...new Set([...CSS.matchAll(/var\((--[\w-]+)/g)].map(m => m[1]))].filter(t => !khai.has(t)), []);
+});
+
+test('không có chữ nhỏ hơn 12px, lớp xếp chồng chỉ dùng token --z-*', () => {
+  const nho = [...CSS.matchAll(/font-size\s*:\s*([\d.]+)(rem|px)/g)].filter(m => m[1] * (m[2] === 'rem' ? 16 : 1) < 12);
+  assert.deepEqual(nho.map(m => m[0]).filter(x => !/font-size: (7|2\.9)px/.test(x)), []);   // hai cỡ này là đơn vị trong hình SVG của biểu đồ tròn
+  assert.deepEqual([...CSS.matchAll(/z-index\s*:\s*([^;}]+)/g)].map(m => m[1].trim()).filter(v => !v.startsWith('var(--z-')), []);
+});
