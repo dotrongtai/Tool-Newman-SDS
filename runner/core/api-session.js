@@ -12,12 +12,14 @@ const { detectFields, envSecretWarnings, applyInputs } = require('../data/variab
 const { loadOverrides, saveOverrides, overrideCount } = require('../data/overrides');
 const { OFF_TAG, CHECK_KINDS, NO_VALUE, checkError } = require('./api-checks');
 const { runNewman } = require('./api-runner');
+const { kiemTra, dong } = require('./preflight');
 const { latestData, compareRep } = require('../report/compare');
 const { toHtml } = require('../report/api-html');
 const { buildReport, mergeReps, writeRep, folderCases } = require('../report/api-report');
 
 let fileErrors = [];   // file dữ liệu bị hỏng lúc đọc: { loai, file, msg, cach, chan } – chan: phải sửa xong mới chạy test được
 let cfg, col, envBase, secrets = {}, inputsAll = {}, setupEnv = null;
+let lastEnv = null, lastRun = null;            // biến sau lượt chạy folder vừa xong, cho "Tiếp tục từ lượt trước": chỉ nằm trong bộ nhớ
 const doneFolders = new Map();                 // folder đã chạy trong phiên này -> { totals, at }
 const inputsOf = () => inputsAll[cfg.environment] || {};
 const fullEnv = () => applyInputs(envBase, inputsOf(), secrets);
@@ -35,7 +37,8 @@ const bad = (msg, code = 400) => Object.assign(new Error(msg), { code });
 const running = () => !!(job && job.status === 'running');
 const chanKhiChay = () => { if (running()) throw bad('Đang chạy, đợi xong hoặc bấm Dừng.', 409); };
 const canCollection = () => { if (!cfg.collection) throw bad('Chưa có collection.'); };
-const resetSetup = () => { setupEnv = null; setupInfo = { status: 'idle' }; };   // đổi file / biến / danh sách mặc định thì phải chạy lại phần chuẩn bị
+const quenLuotTruoc = () => { lastEnv = null; lastRun = null; };
+const resetSetup = () => { setupEnv = null; setupInfo = { status: 'idle' }; quenLuotTruoc(); };   // đổi file / biến / danh sách mặc định thì phải chạy lại phần chuẩn bị
 
 function keepResult(id, rep, label, folders) {
   compareRep(rep, latestData());   // so với lần lưu gần nhất (latest.html) để đánh dấu MỚI FAIL / ĐÃ HẾT LỖI
@@ -127,7 +130,7 @@ function state() {
     folders: folders.map(f => Object.assign({}, f, { cases: counts[f.name] || 0, setup: isDefault(f, d.folders) })),
     dataFiles: listData(),
     defaultFolders: d.folders,
-    setup: setupInfo, job: job && publicJob(job), history, fileErrors: moiLoi(),
+    setup: setupInfo, job: job && publicJob(job), history, lastRun, fileErrors: moiLoi(),
   };
 }
 const publicJob = j => ({ id: j.id, kind: j.kind, label: j.label, folders: j.folders, total: j.total, done: j.cases.filter(c => c.final).length, status: j.status, startedAt: j.startedAt, endedAt: j.endedAt, totals: j.totals, cases: j.cases.map(slim), html: j.html, perFolder: j.perFolder, concurrency: j.concurrency, options: j.options, saved: (results.get(String(j.id)) || {}).saved || null });
@@ -185,8 +188,9 @@ async function runSetup() {
   if (job && job.status === 'running') throw new Error('Đang có lượt chạy, đợi xong hoặc bấm Dừng.');
   chanFileHong();
   const miss = missing(); if (miss.length) throw new Error('Chưa nhập ' + miss.join(', '));
-  if (!cfg.collection) throw new Error('Chưa có collection. Bấm 📂 Import để chọn file.');
+  if (!cfg.collection) throw new Error('Chưa có collection. Bấm Import ở trang Collections để chọn file.');
   const setup = defs().folders;   // folder chạy mặc định, theo thứ tự người dùng chọn
+  quenLuotTruoc();   // chuẩn bị lại thì lượt sau bắt đầu từ biến vừa chuẩn bị
   if (!setup.length) {   // không có folder chạy mặc định: dùng thẳng environment + biến đã nhập
     setupEnv = fullEnv(); setupInfo = { status: 'done', totals: { pass: 0, fail: 0, skip: 0, probe: 0 }, at: new Date().toLocaleTimeString('vi-VN') };
     emit({ t: 'setup', setup: setupInfo }); return;
@@ -221,11 +225,43 @@ function cleanOpts(o) {
   if (Number(o.timeout) > 0) r.timeout = Math.min(600000, Math.floor(Number(o.timeout)));
   if (o.bail) r.bail = true;
   if (o.keepVars) r.keepVars = true;
+  if (o.tiepTuc) r.tiepTuc = true;
   r.ovMap = loadOverrides(cfg.collection); if (overrideCount(r.ovMap)) r.overrides = overrideCount(r.ovMap);   // kiểm tra đã sửa trên giao diện
   return r;
 }
 const nmOpts = o => ({ iterations: o.iterations, dataFile: o.dataPath, delay: o.delay, bail: o.bail, timeout: o.timeout, overrides: o.ovMap });
 const pubOpts = o => { const r = Object.assign({}, o); delete r.dataPath; delete r.ovMap; return r; };
+// chọn folder cha thì bỏ folder con trùng, bỏ tên không có trong collection
+function locFolder(folders) {
+  const all = listFolders(col), ds = folders.filter(f => all.some(x => x.name === f));
+  return ds.filter(f => { const x = all.find(y => y.name === f); return !(x.parent && ds.includes(x.parent)); });
+}
+const envBatDau = opts => (opts.tiepTuc && lastEnv) || setupEnv;
+
+// ---- kiểm tra trước khi chạy (không gửi request nào của collection) ----
+// setup: kiểm tra cho nút "Chạy folder chuẩn bị"; không thì kiểm tra cho các folder đã chọn
+async function preflight({ folders = [], setup = false, options }) {
+  chanKhiChay();
+  const hong = moiLoi().find(x => x.chan); if (hong) return [dong('file', 'chan', 'File dữ liệu', hong.msg, hong.cach)];
+  canCollection();
+  const d = defs().folders, ds = setup ? d : locFolder(folders), o = cleanOpts(options), ra = [];
+  if (!ds.length) throw bad(setup ? 'Chưa chọn folder chuẩn bị.' : 'Chưa chọn folder.');
+  const thieu = setup || !setupEnv ? missing() : [];
+  if (thieu.length) ra.push(dong('bien-bat-buoc', 'chan', 'Biến bắt buộc', 'Chưa nhập ' + thieu.join(', ') + '.', 'Điền ở trang Environments rồi bấm Lưu.'));
+  const chuaChuanBi = !setup && d.length > 0 && !setupEnv;
+  if (chuaChuanBi) ra.push(dong('chuan-bi', 'chan', 'Folder chuẩn bị', 'Chưa chạy xong.', 'Bấm "Chạy folder chuẩn bị" ở thanh trên cùng trước.'));
+  else if (!setup && setupInfo.status === 'failed') {
+    const loi = setupInfo.totals ? `Có ${setupInfo.totals.fail} case FAIL.` : 'Lần chạy gần nhất bị lỗi.';
+    ra.push(dong('chuan-bi', 'chan', 'Folder chuẩn bị', loi + ' Các folder sau có thể lỗi theo.', 'Mở báo cáo folder chuẩn bị để xem bước hỏng, sửa rồi chạy lại.', true));
+  } else if (!setup && d.length) ra.push(dong('chuan-bi', 'dat', 'Folder chuẩn bị', 'Đã chạy xong lúc ' + setupInfo.at + '.'));
+  const tuNhap = Object.keys(inputsOf()).concat(Object.keys(secrets).filter(k => secrets[k]));
+  const chung = await kiemTra({
+    col, folders: ds, giuBien: setup || !!o.keepVars, env: (setup ? null : envBatDau(o)) || fullEnv(), envGoc: envBase, tuNhap,
+    cot: o.dataPath ? readDataFile(o.dataPath).columns : [], chuanBi: setup ? [] : listFolders(col).filter(f => isDefault(f, d)).map(f => f.name),
+  });
+  return ra.concat(chung.filter(x => !(thieu.length && x.ma === 'bien')));   // đã báo thiếu biến bắt buộc thì không ghi thêm dòng biến chung
+}
+
 async function runFolders(folders, concurrency, opts) {
   if (job && job.status === 'running') throw new Error('Đang có lượt chạy, đợi xong hoặc bấm Dừng.');
   chanFileHong();
@@ -235,10 +271,7 @@ async function runFolders(folders, concurrency, opts) {
   }
   if (!setupEnv) throw new Error('Chưa chạy xong các folder chuẩn bị (bấm "Chạy folder chuẩn bị").');
   const counts = countCases(col);
-  const all = listFolders(col);
-  folders = folders.filter(f => all.some(x => x.name === f));
-  // chọn folder cha thì bỏ folder con trùng
-  folders = folders.filter(f => { const x = all.find(y => y.name === f); return !(x.parent && folders.includes(x.parent)); });
+  folders = locFolder(folders);
   if (!folders.length) throw new Error('Chưa chọn folder.');
   opts = cleanOpts(opts);
   concurrency = opts.keepVars ? 1 : Math.max(1, Math.min(4, Number(concurrency) || 1));   // giữ biến giữa folder = phải chạy lần lượt
@@ -247,14 +280,16 @@ async function runFolders(folders, concurrency, opts) {
   j.abort = () => { j.stopReq = true; j.aborts.forEach(a => a()); };
   emit({ t: 'job', job: publicJob(j) });
   const st = new Date(), reps = [], queue = folders.slice();
-  let chainEnv = JSON.parse(JSON.stringify(setupEnv));   // giữ biến giữa folder: folder sau dùng environment sau khi folder trước chạy xong
+  const dauEnv = envBatDau(opts); let envXong = null;
+  let chainEnv = JSON.parse(JSON.stringify(dauEnv));   // giữ biến giữa folder: folder sau dùng environment sau khi folder trước chạy xong
   const worker = async (w) => {
     while (queue.length && !j.stopReq) {
       const f = queue.shift(); const tr = makeTracker(j, w);
-      const r = runNewman(col, opts.keepVars ? chainEnv : JSON.parse(JSON.stringify(setupEnv)), [f], it => tr.item(it), nmOpts(opts)); j.aborts.push(r.abort);
+      const r = runNewman(col, opts.keepVars ? chainEnv : JSON.parse(JSON.stringify(dauEnv)), [f], it => tr.item(it), nmOpts(opts)); j.aborts.push(r.abort);
       try {
         const sum = await r.promise; tr.end(); const rp = buildReport(sum, {}); reps.push({ f, rep: rp });
-        if (opts.keepVars && !sum.aborted) chainEnv = sum.environment.toJSON();
+        if (!sum.aborted) envXong = sum.environment.toJSON();
+        if (opts.keepVars && !sum.aborted) chainEnv = envXong;
         if (!sum.aborted) { const info = { totals: rp.run.totals, at: new Date().toLocaleTimeString('vi-VN') }; doneFolders.set(f, info); emit({ t: 'folderDone', name: f, info }); }
         if (opts.bail && rp.run.totals.fail) { j.stopReq = true; emit({ t: 'log', msg: 'Dừng ở lỗi đầu tiên: folder ' + f + ' có case FAIL, không chạy các folder sau.' }); }
       }
@@ -265,6 +300,7 @@ async function runFolders(folders, concurrency, opts) {
   reps.sort((a, b) => folders.indexOf(a.f) - folders.indexOf(b.f));
   const merged = mergeReps(reps.map(x => x.rep), { label, folders, collection: cfg.collection, environment: cfg.environment, start: st.toLocaleString('vi-VN'), end: new Date().toLocaleString('vi-VN'), aborted: !!j.stopReq, options: pubOpts(opts), durationMs: Date.now() - j.startedAt });
   keepResult(j.id, merged, label, folders);
+  if (envXong) { lastEnv = envXong; lastRun = { label, at: new Date().toLocaleTimeString('vi-VN') }; }
   j.status = j.stopReq ? 'stopped' : 'done'; j.endedAt = Date.now(); j.html = previewUrl(j.id);
   j.perFolder = folders.length > 1 ? folders.filter(fn => folderCases(merged, fn).length).map(fn => ({ name: fn.split(' ')[0], url: previewUrl(j.id, fn) })) : [];
   history.unshift({ id: j.id, label, at: new Date().toLocaleString('vi-VN'), totals: merged.run.totals, compare: merged.run.compare, html: j.html, ms: j.endedAt - j.startedAt, stopped: !!j.stopReq, saved: null });
@@ -365,4 +401,4 @@ const stop = () => { if (job && job.abort) job.abort(); };
 const clearDone = () => doneFolders.clear();
 const apiRuns = () => [...results].map(([id, r]) => ({ id, rep: r.rep, label: r.label, saved: r.saved }));   // cho "Sinh từ test API"
 
-module.exports = { onEvent, running, unsaved, state, runSetup, runFolders, stop, caseDetail, getDefaults, setDefaults, saveResult, preview, saveInputs, forgetSecrets, importFile, getOverrides, setOverride, addData, deleteData, select, reload, clearDone, apiRuns, reportUrl };
+module.exports = { onEvent, running, unsaved, state, preflight, runSetup, runFolders, stop, caseDetail, getDefaults, setDefaults, saveResult, preview, saveInputs, forgetSecrets, importFile, getOverrides, setOverride, addData, deleteData, select, reload, clearDone, apiRuns, reportUrl };

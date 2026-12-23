@@ -21,6 +21,7 @@ const fs = require('fs');
 const path = require('path');
 const readline = require('readline');
 const L = require('./lib');
+const { kiemTra } = require('./core/preflight');
 
 const ask = (q, hidden) => new Promise(res => {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: !!process.stdin.isTTY });
@@ -81,6 +82,12 @@ const progress = it => process.stdout.write(`${String(it.n).padStart(4)} ${MARK[
     folders = argv[i + 1].split(',').map(x => x.trim()).filter(Boolean).map(p => (all.find(f => f.name === p) || all.find(f => f.name.startsWith(p)) || {}).name);
     if (folders.some(x => !x)) { console.error('[LỖI] Không tìm thấy folder: ' + argv[i + 1]); process.exit(1); }
   }
+  // kiểm tra trước khi chạy: chỉ in ra để biết, không chặn
+  const NHAN = { dat: 'Đạt  ', 'chu-y': 'Chú ý', chan: 'LỖI  ' }, truoc = argv.includes('--no-setup') ? [] : defaults;
+  console.log('=== Kiểm tra trước khi chạy');
+  const kq = await kiemTra({ col, folders: truoc.concat(folders), giuBien: true, env, envGoc: envBase,
+    tuNhap: Object.keys(inputs).concat(Object.keys(secrets), Object.keys(L.envSecrets())), cot: opts.dataFile ? L.readDataFile(opts.dataFile).columns : [] });
+  kq.forEach(x => console.log(`  [${NHAN[x.muc]}] ${x.ten}: ${x.chiTiet}${x.cach ? ' ' + x.cach : ''}`));
   const meta = (label, fl, st) => ({ label, folders: fl, collection: cfg.collection, environment: cfg.environment, start: st.toLocaleString('vi-VN'), end: new Date().toLocaleString('vi-VN') });
   if (!argv.includes('--no-setup')) {
     const setup = defaults;

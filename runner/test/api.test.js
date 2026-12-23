@@ -99,6 +99,53 @@ test('chạy folder: đủ 6 loại trạng thái, giữ biến giữa folder, c
   assert.equal(seq[0], 'job'); assert.equal(seq[seq.length - 1], 'done'); assert.equal(events.slice(from).filter(e => e.t === 'folderDone').length, 2);
 });
 
+const kiem = (folders, o = {}) => get('/api/preflight?' + new URLSearchParams([...folders.map(f => ['folder', f]), ...Object.entries(o)]));
+const muc = (r, ma) => r.items.filter(x => x.ma === ma).map(x => x.muc);
+test('kiểm tra trước khi chạy: server trả lời, biến do folder khác tạo, không gửi request của collection', async () => {
+  const n = be.seen.length; let r = await kiem(['TAO Tạo đơn', 'SUA Sửa đơn'], { keepVars: 1 });
+  assert.deepEqual(r.items.map(x => [x.ma, x.muc]), [['chuan-bi', 'dat'], ['bien', 'dat'], ['server', 'dat']]);
+  assert.deepEqual(be.seen.slice(n).map(x => [x.method, x.path, x.auth]), [['GET', '/', undefined]], 'chỉ gọi thử địa chỉ gốc 1 lần, không kèm token');
+  assert.ok(!JSON.stringify(r).includes(B.TOKEN) && !JSON.stringify(r).includes(B.MAT_KHAU));
+  r = await kiem(['CON Nhóm con'], { keepVars: 1 }); assert.deepEqual(muc(r, 'bien-folder'), ['chu-y']);
+  const x = r.items.find(i => i.ma === 'bien-folder'); assert.match(x.chiTiet, /donId do folder "TAO Tạo đơn" tạo/); assert.equal(x.hoi, false);
+  assert.deepEqual(muc(await kiem(['TAO Tạo đơn', 'SUA Sửa đơn']), 'bien-folder'), ['chu-y'], 'không giữ biến thì folder sau vẫn thiếu');
+  assert.deepEqual((await kiem([], { setup: 1 })).items.map(i => i.muc), ['dat', 'dat']);
+  assert.equal((await kiem([])).http, 400); assert.equal((await kiem(['Không có'])).http, 400);
+});
+
+test('tiếp tục từ lượt trước: mặc định tắt, bật thì dùng biến của lượt vừa xong, chuẩn bị lại thì quên', async () => {
+  await run(['TAO Tạo đơn'], { keepVars: true }); assert.equal((await get('/api/state')).lastRun.label, 'TAO');
+  assert.equal(st(await run(['SUA Sửa đơn'], { keepVars: true })).S01, 'fail', 'mặc định bắt đầu lại từ biến sau folder chuẩn bị');
+  await run(['TAO Tạo đơn'], { keepVars: true }); assert.deepEqual(muc(await kiem(['SUA Sửa đơn'], { keepVars: 1, tiepTuc: 1 }), 'bien-folder'), []);
+  const j = await run(['SUA Sửa đơn'], { keepVars: true, tiepTuc: true }); assert.equal(st(j).S01, 'pass');
+  assert.equal(j.options.tiepTuc, true); assert.ok(!JSON.stringify(await get('/api/state')).includes(B.TOKEN), 'biến của lượt trước không ra khỏi bộ nhớ');
+  await post('/api/setup'); await until(async () => (await get('/api/state')).setup.status === 'done', 'chuẩn bị lại');
+  assert.equal((await get('/api/state')).lastRun, null); assert.equal(st(await run(['SUA Sửa đơn'], { tiepTuc: true })).S01, 'fail');
+});
+
+test('kiểm tra server và biến (gọi thẳng core/preflight): cổng đóng, hết giờ, sai tên miền, token cũ, file dữ liệu', async () => {
+  const P = require('../core/preflight'), http = require('http'), mo = s => new Promise(r => s.listen(0, '127.0.0.1', () => r(s.address().port)));
+  const treo = http.createServer(() => { /* không trả lời */ }), dong = http.createServer(), cTreo = await mo(treo), cDong = await mo(dong); await new Promise(r => dong.close(r));
+  const col = B.collection(), e = (url, them = {}) => ({ values: Object.entries(Object.assign({ url_epos: url, userID: 'u', password: 'p' }, them)).map(([key, value]) => ({ key, value })) });
+  const chay = (url, folders, o = {}) => P.kiemTra(Object.assign({ col, folders, giuBien: true, env: e(url, o.them), envGoc: e(url, o.them), cho: 300 }, o));
+  const sv = async url => (await chay(url, ['SETUP Chuẩn bị'])).find(x => x.ma === 'server');
+  try {
+    let x = await sv('http://127.0.0.1:' + cDong); assert.equal(x.muc, 'chan'); assert.equal(x.hoi, true); assert.match(x.cach, /tắt hoặc sai cổng/);
+    x = await sv('http://127.0.0.1:' + cTreo); assert.equal(x.muc, 'chan'); assert.match(x.chiTiet, /Hết thời gian chờ/);
+    x = await sv('http://khong-co.invalid'); assert.equal(x.muc, 'chan'); assert.match(x.chiTiet, /Không tìm thấy địa chỉ/);
+    x = await sv('http://a b'); assert.equal(x.muc, 'chan'); assert.match(x.chiTiet, /không phải là địa chỉ/);
+    x = await sv(beUrl); assert.equal(x.muc, 'dat'); assert.match(x.chiTiet, /HTTP 401/);
+    assert.equal((await P.kiemTra({ col: { item: [{ name: 'R', item: [] }] }, folders: ['R'], env: e(''), envGoc: e('') })).find(i => i.ma === 'server').muc, 'chu-y', 'không có địa chỉ server');
+  } finally { treo.closeAllConnections(); treo.close(); }
+  const nhac = async (f, o) => (await chay(beUrl, f, o)).filter(i => i.ma === 'bien-folder').map(i => i.chiTiet).join('\n');
+  assert.match(await nhac(['DOI Lúc được lúc không']), /Authen do folder "SETUP Chuẩn bị"/); assert.equal(await nhac(['SETUP Chuẩn bị', 'TAO Tạo đơn']), '');
+  const cu = { Authen: 'token-cu-trong-file' }, t = await nhac(['DOI Lúc được lúc không'], { them: cu }); assert.match(t, /có thể đã hết hạn/); assert.ok(!t.includes(cu.Authen));
+  assert.equal(await nhac(['DOI Lúc được lúc không'], { them: cu, tuNhap: ['Authen'] }), '', 'người dùng tự nhập token thì không nhắc');
+  assert.equal(await nhac(['CON Nhóm con'], { them: { Authen: 'x' }, tuNhap: ['Authen'], cot: ['donId'] }), '', 'biến có trong file dữ liệu');
+  const long = { item: [{ name: 'TOAN_BO', item: [col.item[0], col.item[1]] }] };   // giống CHAY_TOAN_BO: chỉ đúng folder con cần tick
+  assert.match((await P.kiemTra({ col: long, folders: ['TAO Tạo đơn'], env: e(beUrl), envGoc: e(beUrl) })).map(i => i.chiTiet).join(), /do folder "SETUP Chuẩn bị" tạo/);
+});
+
 test('không giữ biến: folder sau không thấy đơn của folder trước', async () => {
   const j = await run(['TAO Tạo đơn', 'SUA Sửa đơn'], {}, 2); assert.equal(st(j).S01, 'fail'); assert.equal(j.concurrency, 2);
 });
@@ -199,6 +246,17 @@ test('collection / environment / config.json hỏng: tool vẫn mở, nêu tên 
   } finally { p.kill(); await dong; }
 });
 
+test('folder chuẩn bị FAIL: kiểm tra báo Chặn và cho người dùng chọn chạy tiếp', async () => {
+  const cho = tt => until(async () => (await get('/api/state')).setup.status === tt, 'folder chuẩn bị ' + tt);
+  await post('/api/inputs', { values: { password: 'sai-mat-khau' } });
+  let r = await kiem(['DOI Lúc được lúc không']); assert.deepEqual(r.items.filter(x => x.muc === 'chan').map(x => [x.ma, x.hoi]), [['chuan-bi', false]]);
+  await post('/api/setup'); await cho('failed'); r = await kiem(['DOI Lúc được lúc không']);
+  const x = r.items.find(i => i.ma === 'chuan-bi'); assert.equal(x.muc, 'chan'); assert.equal(x.hoi, true); assert.match(x.chiTiet, /1 case FAIL/);
+  const b = r.items.find(i => i.ma === 'bien-folder'); assert.match(b.chiTiet, /Authen do folder/); assert.match(b.cach, /^Chạy lại folder chuẩn bị/, 'folder chuẩn bị không tick được nên không bảo tick');
+  assert.equal((await run(['DOI Lúc được lúc không'])).status, 'done', 'chọn Vẫn chạy thì chạy được');
+  await post('/api/inputs', { values: { password: B.MAT_KHAU } }); await post('/api/setup'); await cho('done');
+});
+
 test('ghi nhớ và xoá mật khẩu', async () => {
   await post('/api/inputs', { values: { password: B.MAT_KHAU }, remember: true }); assert.equal(JSON.parse(fs.readFileSync(path.join(RUN, '.secrets.json'))).password, B.MAT_KHAU);
   assert.deepEqual((await post('/api/reload')).missingSecrets, []);
@@ -209,7 +267,7 @@ const cli = (args, pw = B.MAT_KHAU) => new Promise(r => { const p = spawn(proces
 test('dòng lệnh run_folder.js: liệt kê biến, mã thoát 0 / 1, không lưu, thiếu mật khẩu thì dừng', async () => {
   let r = await cli(['--bien']); assert.equal(r.code, 0); assert.match(r.o, /password/); assert.ok(!r.o.includes(B.MAT_KHAU));
   r = await cli(['--folder', 'TAO'], ''); assert.equal(r.code, 1); assert.match(r.o, /Thiếu password/);
-  const n = fs.readdirSync(OUT).length; r = await cli(['--folder', 'VONG', '--lap', '2', '--no-save']); assert.equal(r.code, 0, r.o); assert.match(r.o, /2 case \| PASS 2 \| FAIL 0/); assert.equal(fs.readdirSync(OUT).length, n);
+  const n = fs.readdirSync(OUT).length; r = await cli(['--folder', 'VONG', '--lap', '2', '--no-save']); assert.equal(r.code, 0, r.o); assert.match(r.o, /2 case \| PASS 2 \| FAIL 0/); assert.match(r.o, /\[Đạt  \] Server url_epos/); assert.equal(fs.readdirSync(OUT).length, n);
   r = await cli(['--folder', 'TAO,SUA']); assert.equal(r.code, 1); assert.match(r.o, /7 case \| PASS 2 \| FAIL 2 \| BỎ QUA 1 \| THĂM DÒ 1/); assert.ok(fs.readdirSync(OUT).length > n);
   assert.equal((await cli(['--folder', 'KHONG_CO'])).code, 1);
 });

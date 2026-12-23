@@ -29,6 +29,8 @@ const GET = {
   '/api/case': q => X.caseDetail(q.get('job'), q.get('key')),
   '/api/default-folders': () => X.getDefaults(),
   '/api/overrides': () => X.getOverrides(),
+  '/api/preflight': async q => ({ items: await X.preflight({ folders: q.getAll('folder'), setup: q.get('setup') === '1',
+    options: { keepVars: q.get('keepVars') === '1', tiepTuc: q.get('tiepTuc') === '1', dataFile: q.get('dataFile') || '' } }) }),
   '/api/reports': () => {   // báo cáo đã lưu trong thư mục ketqua (chỉ tên, ngày, dung lượng)
     const list = fs.existsSync(OUT) ? fs.readdirSync(OUT).filter(f => /\.(html|md)$/i.test(f)).map(f => { const st = fs.statSync(path.join(OUT, f)); return { name: f, url: X.reportUrl(f), size: st.size, at: st.mtimeMs }; }) : [];
     return { folder: OUT, reports: list.sort((a, b) => b.at - a.at).slice(0, 200) };
@@ -58,7 +60,7 @@ async function handle(req, res, u, { send, emit, readBody }) {
   const p = u.pathname;
   try {
     if (req.method === 'GET' && /^\/(preview|reports)\//.test(p)) return sendReport(res, u, send);
-    if (req.method === 'GET' && has(GET, p)) return send(res, 200, GET[p](u.searchParams));
+    if (req.method === 'GET' && has(GET, p)) return send(res, 200, await GET[p](u.searchParams));
     if (req.method === 'POST' && has(POST, p)) return send(res, 200, POST[p](await readBody(req), emit));
     if (has(GET, p) && has(POST, p)) return send(res, 405, { error: 'Chỉ GET / POST' });
     return send(res, 404, { error: 'not found' });

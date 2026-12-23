@@ -12,7 +12,7 @@ function backend() {
   const server = http.createServer((req, res) => {
     let body = ''; req.on('data', d => { body += d; }); req.on('end', () => {
       const u = new URL(req.url, 'http://x'), auth = req.headers.authorization === 'Bearer ' + TOKEN;
-      seen.push({ method: req.method, path: u.pathname, query: u.search, body });
+      seen.push({ method: req.method, path: u.pathname, query: u.search, body, auth: req.headers.authorization });
       const send = (code, o) => setTimeout(() => { res.writeHead(code, { 'Content-Type': 'application/json', 'X-Ban': 'gia' }); res.end(JSON.stringify(o)); }, 5);   // 5 ms để thời gian phản hồi luôn lớn hơn 0
       if (u.pathname === '/login') { const b = JSON.parse(body); return b.password === MAT_KHAU && b.username === TAI_KHOAN ? send(200, { token: TOKEN }) : send(401, { reason: 'Sai mật khẩu' }); }
       if (u.pathname === '/chet') return req.socket.destroy();

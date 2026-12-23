@@ -32,6 +32,7 @@
 
   /* ---------------- trạng thái ---------------- */
   let S = null, job = null, cases = new Map(), filter = 'all', folderFilter = '', varsSig = '', reports = null, repKind = '', selKey = '', logN = 0;
+  let pf = {};   // kiểm tra trước khi chạy: { dang, setup, dau, loi, items }
   const running = () => !!(job && job.status === 'running');
 
   let lost = false, dangTai = false;   // lost: mất kết nối tới tool; dangTai: đang đọc /api/state
@@ -63,7 +64,7 @@
     if (S.job) setJob(S.job); else if (job) xoaLuotChay(); else { renderRows(); renderStats(); renderDashboard(); }
     return true;
   }
-  const THU_LAI = { state: load, files: el => docLaiFile(el), reports: el => loadReports(el), case: (el, key) => openCase(key) };
+  const THU_LAI = { state: load, files: el => docLaiFile(el), reports: el => loadReports(el), case: (el, key) => openCase(key), preflight: (el, loai) => kiemTra(el, loai === 'setup') };
   document.addEventListener('click', e => {
     const mo = e.target.closest('[data-open]'); if (mo) return $(mo.dataset.open).click();   // nút ở ô trống bấm hộ nút chính của trang
     const b = e.target.closest('[data-retry]'); if (!b) return;
@@ -305,7 +306,10 @@
       <div class="row">${st.html ? `<a class="btn btn--sm" href="${esc(st.html)}" target="_blank" rel="noopener" title="Mở báo cáo folder chuẩn bị trong tab mới">${icon('external', 'btn__icon')}<span>Xem báo cáo</span></a>` : ''}
         <span class="u-muted u-xs">Chạy bằng nút <b>Chạy folder chuẩn bị</b> trên thanh trên cùng.</span></div>`;
   }
-  const startSetup = el => busy(el, () => api.post('/api/setup')).then(r => r && r.error && toast(r.error, 'error'));
+  const startSetup = async el => {
+    if (!await duocChay(el, true)) return;
+    const r = await busy(el, () => api.post('/api/setup')); if (r && r.error) toast(r.error, 'error');
+  };
   $('btnSetup').onclick = e => startSetup(e.currentTarget);
 
   /* ---------------- Runner: chọn folder ---------------- */
@@ -332,13 +336,16 @@
   function selCount() { const s = selected(); const n = s.reduce((a, v) => a + ((S.folders.find(f => f.name === v) || {}).cases || 0), 0); $('selCount').textContent = s.length ? `${s.length} folder · ${n} case` : 'Chưa chọn'; buttons(); }
 
   function setDisabled(el, off, reason, tip) { if (!el) return; el.disabled = !!off; el.title = off ? (reason || '') : (tip || el.dataset.tipDefault || ''); }
-  const NUT_CAN_TOOL = ['btnRun', 'btnStop', 'btnSetup', 'btnDefSave', 'btnDefReset', 'btnReload', 'btnImpCol', 'btnImpEnv', 'selCol', 'selEnv', 'btnSaveVars', 'btnSaveOnly'];
+  const NUT_CAN_TOOL = ['btnRun', 'btnKiemTra', 'btnStop', 'btnSetup', 'btnDefSave', 'btnDefReset', 'btnReload', 'btnImpCol', 'btnImpEnv', 'selCol', 'selEnv', 'btnSaveVars', 'btnSaveOnly'];
   function buttons() {
     if (lost || !S) return NUT_CAN_TOOL.forEach(id => setDisabled($(id), true, lost ? 'Mất kết nối tới tool – mở lại chay_test.bat' : 'Chưa tải được dữ liệu của tool'));
     const hong = fileChan(), bienHong = loiFile('collection', 'environment');
     const defs = S.defaultFolders || [], r = running(), setupOk = !defs.length || S.setup.status === 'done' || S.setup.status === 'failed', n = selected().length;
     setDisabled($('btnRun'), r || hong || !setupOk, r ? 'Đang có lượt chạy' : hong ? lyDoFile(hong) : 'Bấm "Chạy folder chuẩn bị" trước', n ? `Chạy ${n} folder đã chọn` : 'Chọn folder ở trang Chạy test rồi bấm Chạy');
     $('btnRunText').textContent = n ? `Chạy ${n} folder` : 'Chạy';
+    setDisabled($('btnKiemTra'), r || pf.dang || hong || !n, r ? 'Đang có lượt chạy' : pf.dang ? 'Đang kiểm tra' : hong ? lyDoFile(hong) : 'Chọn ít nhất 1 folder',
+      'Kiểm tra biến và server của các folder đã chọn, chưa chạy test');
+    renderPreflight();
     setDisabled($('btnStop'), !r, 'Không có lượt nào đang chạy', 'Dừng lượt đang chạy');
     setDisabled($('btnSetup'), r || hong || S.missingSecrets.length > 0 || !S.collection || !defs.length, r ? 'Đang có lượt chạy' : hong ? lyDoFile(hong) : !S.collection ? 'Chưa có collection' : !defs.length ? 'Chưa chọn folder chuẩn bị – chọn ở trang Collections' : 'Điền đủ biến ở trang Environments trước', 'Chạy trước: ' + defs.join(' → '));
     renderDefaults();
@@ -656,18 +663,63 @@
   $('selCol').onchange = e => pick({ collection: $('selCol').value }, e.currentTarget); $('selEnv').onchange = e => pick({ environment: $('selEnv').value }, e.currentTarget);
 
   /* ---------------- chạy ---------------- */
-  $('btnRun').onclick = e => {
-    const sel = selected();
+  $('btnRun').onclick = async e => {
+    const nut = e.currentTarget, sel = selected();
     if (!sel.length) { go('runner'); return toast('Chọn ít nhất 1 folder rồi bấm Chạy.', 'error'); }
-    filter = 'all'; folderFilter = ''; go('runner');
-    busy(e.currentTarget, () => api.post('/api/run', { folders: sel, concurrency: $('conc').value, options: runOptions() })).then(r => r && r.error && toast(r.error, 'error'));
+    go('runner'); if (!await duocChay(nut, false)) return;
+    filter = 'all'; folderFilter = '';
+    const r = await busy(nut, () => api.post('/api/run', { folders: sel, concurrency: $('conc').value, options: runOptions() }));
+    if (r && r.error) toast(r.error, 'error');
   };
+
+  /* ---------------- kiểm tra trước khi chạy ---------------- */
+  const MUC = { dat: ['pass', 'Đạt'], 'chu-y': ['warn', 'Chú ý'], chan: ['fail', 'Chặn'] };
+  // kết quả chỉ đúng với lựa chọn lúc kiểm tra: đổi folder, biến, file hoặc tuỳ chọn thì phải kiểm tra lại
+  function dauPreflight(setup) {
+    const o = runOptions(), chung = [S.collection, S.environment];
+    if (setup) return JSON.stringify(chung);
+    return JSON.stringify([chung, selected(), o.keepVars, o.tiepTuc, o.dataFile, (S.setup || {}).at, S.fields.map(f => [f.key, f.value, f.has])]);
+  }
+  function renderPreflight() {
+    if (!S) return;
+    const cu = pf.items && pf.dau !== dauPreflight(pf.setup), items = cu ? null : pf.items;
+    const dem = items ? Object.entries(MUC).map(([k, [b, t]]) => [b, t, items.filter(x => x.muc === k).length]).filter(x => x[2]) : [];
+    $('pfSum').innerHTML = dem.map(([b, t, n]) => badge(b, `${t} ${n}`)).join('');
+    let h = '<p class="region-note">' + (cu ? 'Lựa chọn đã đổi từ lần kiểm tra trước. Bấm <b>Kiểm tra</b> để kiểm tra lại.'
+      : 'Chưa kiểm tra. Chọn folder rồi bấm <b>Kiểm tra</b>. Khi bấm <b>Chạy</b>, tool cũng tự kiểm tra trước.') + '</p>';
+    if (pf.dang) h = loading('Đang kiểm tra biến và server...');
+    else if (pf.loi) h = errorBox({ title: 'Chưa kiểm tra được.', msg: pf.loi, retry: 'preflight:' + (pf.setup ? 'setup' : 'run') });
+    else if (items) {
+      const dong = x => `<div class="u-sm u-wrap">${badge(...MUC[x.muc])} <b>${esc(x.ten)}</b>: ${esc(x.chiTiet)}${x.cach ? `<div class="u-muted">${esc(x.cach)}</div>` : ''}</div>`;
+      h = `<div class="stack stack--sm">${items.map(dong).join('')}</div>`;
+    }
+    if ($('preflight').dataset.sig === h) return;   // không đọc lại cùng nội dung mỗi lần vẽ
+    $('preflight').dataset.sig = h; $('preflight').innerHTML = h;
+  }
+  async function kiemTra(el, setup) {
+    const o = runOptions(), q = new URLSearchParams({ setup: setup ? 1 : 0, keepVars: o.keepVars ? 1 : 0, tiepTuc: o.tiepTuc ? 1 : 0, dataFile: setup ? '' : o.dataFile });
+    if (!setup) selected().forEach(f => q.append('folder', f));
+    pf = { dang: true, setup, dau: dauPreflight(setup) }; buttons();
+    const r = await busy(el, () => api.get('/api/preflight?' + q));
+    pf = { setup, dau: pf.dau, loi: r.error || '', items: r.error ? null : r.items }; buttons();
+    return pf.items;
+  }
+  // true: được chạy tiếp. Dòng Chặn có thể bỏ qua (server, folder chuẩn bị FAIL) thì hỏi người dùng
+  async function duocChay(el, setup) {
+    const items = await kiemTra(el, setup), chan = (items || []).filter(x => x.muc === 'chan'), han = chan.find(x => !x.hoi);
+    if (items && !chan.length) return true;
+    go('runner');
+    if (!items) { toast('Chưa kiểm tra được nên chưa chạy: ' + pf.loi, 'error'); return false; }
+    if (han) { toast(`${han.ten}: ${han.chiTiet} ${han.cach}`, 'error'); return false; }
+    return confirmModal({ title: 'Có mục chưa đạt, vẫn chạy?', body: chan.map(x => `${x.ten}: ${x.chiTiet} ${x.cach}`).join(' '), okLabel: 'Vẫn chạy', cancelLabel: 'Không chạy' });
+  }
+  $('btnKiemTra').onclick = e => kiemTra(e.currentTarget, false);
 
   /* ---------------- tuỳ chọn chạy (giống Collection Runner của Postman + giữ biến giữa folder) ---------------- */
   const OPT_KEY = 'newman-runner-opts';
-  const OPT_IDS = { keepVars: 'optKeep', bail: 'optBail', iterations: 'optIter', dataFile: 'optData', delay: 'optDelay', timeoutSec: 'optTimeout' };
+  const OPT_IDS = { keepVars: 'optKeep', tiepTuc: 'optTiepTuc', bail: 'optBail', iterations: 'optIter', dataFile: 'optData', delay: 'optDelay', timeoutSec: 'optTimeout' };
   function runOptions() {
-    const o = { keepVars: $('optKeep').checked, bail: $('optBail').checked, iterations: Number($('optIter').value) || 1, dataFile: $('optData').value,
+    const o = { keepVars: $('optKeep').checked, tiepTuc: $('optTiepTuc').checked, bail: $('optBail').checked, iterations: Number($('optIter').value) || 1, dataFile: $('optData').value,
       delay: Number($('optDelay').value) || 0, timeout: (Number($('optTimeout').value) || 120) * 1000 };
     return o;
   }
@@ -683,10 +735,13 @@
   }
   function optSummary() {
     const o = runOptions(), d = (S && S.dataFiles || []).find(x => x.name === o.dataFile), a = [];
-    if (o.keepVars) a.push('giữ biến'); if (o.iterations > 1) a.push(o.iterations + ' vòng'); if (d) a.push(d.name + ' (' + d.rows + ' dòng)');
+    if (o.keepVars) a.push('giữ biến'); if (o.tiepTuc) a.push('tiếp tục từ lượt trước'); if (o.iterations > 1) a.push(o.iterations + ' vòng'); if (d) a.push(d.name + ' (' + d.rows + ' dòng)');
     if (o.delay) a.push('nghỉ ' + o.delay + ' ms'); if (o.bail) a.push('dừng ở lỗi đầu'); if (o.timeout !== 120000) a.push('chờ ' + o.timeout / 1000 + ' giây');
     $('optSum').textContent = a.length ? '· ' + a.join(', ') : '';
     $('conc').disabled = o.keepVars; $('conc').title = o.keepVars ? 'Đang bật "Giữ biến giữa các folder" nên chạy lần lượt' : 'Số folder chạy song song';
+    const lt = S && S.lastRun; $('tiepTucInfo').hidden = !o.tiepTuc;
+    $('tiepTucInfo').textContent = lt ? `Dùng biến của lượt ${lt.label}, xong lúc ${lt.at}.` : 'Chưa có lượt trước, sẽ chạy với biến ban đầu.';
+    if (S) renderPreflight();
     $('dataInfo').textContent = d ? (d.error ? 'Lỗi: ' + d.error : d.rows + ' dòng → ' + d.rows + ' vòng chạy. Biến: ' + d.columns.map(c => '{{' + c + '}}').join(', ')) : '';
   }
   function renderOpts() {

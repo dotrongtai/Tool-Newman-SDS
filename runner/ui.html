@@ -167,6 +167,8 @@
               <summary class="u-sm"><b>Tuỳ chọn chạy</b> <span class="u-muted u-xs" id="optSum"></span></summary>
               <div class="run-opts__body">
                 <label class="check u-sm" title="Folder sau dùng biến (token, id vừa tạo...) do folder trước set. Bật thì chạy lần lượt."><input type="checkbox" id="optKeep" checked> Giữ biến giữa các folder (chạy lần lượt)</label>
+                <label class="check u-sm" title="Lượt này bắt đầu với token, id... của lượt chạy vừa xong, không quay về biến ban đầu. Chỉ giữ trong bộ nhớ, đóng tool là mất."><input type="checkbox" id="optTiepTuc"> Tiếp tục từ lượt trước</label>
+                <div class="u-muted u-xs" id="tiepTucInfo"></div>
                 <label class="check u-sm" title="Gặp case FAIL thì dừng, không chạy các request / folder sau"><input type="checkbox" id="optBail"> Dừng ở lỗi đầu tiên</label>
                 <label class="run-opts__row u-sm" for="optIter"><span>Số vòng lặp</span><input class="input input--sm" type="number" min="1" max="1000" id="optIter" value="1"></label>
                 <div class="run-opts__row u-sm"><span>File dữ liệu</span>
@@ -181,6 +183,11 @@
           </section>
 
           <div class="stack runner__main">
+            <section class="card" aria-labelledby="h-preflight">
+              <div class="card__head"><h2 class="card__title u-grow" id="h-preflight">Kiểm tra trước khi chạy</h2><span class="row" id="pfSum"></span>
+                <button type="button" class="btn btn--sm" id="btnKiemTra"><span data-icon="check"></span><span>Kiểm tra</span></button></div>
+              <div id="preflight" aria-live="polite"></div>
+            </section>
             <section class="card">
               <div class="stats" id="stats" role="group" aria-label="Lọc theo trạng thái"></div>
               <div class="progress" id="bar" role="progressbar" aria-label="Tiến độ" aria-valuemin="0" aria-valuemax="100"></div>

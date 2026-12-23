@@ -1,5 +1,6 @@
 /* Biến: tìm biến người dùng cần điền, ghép giá trị đã nhập và mật khẩu vào environment. */
 'use strict';
+const { listFolders } = require('./collection');
 
 const SECRET_KEYS = ['password', 'dbToken'];
 function applySecrets(env, secrets) {
@@ -131,6 +132,29 @@ function detectFields(col, env, inputs, secrets) {
   const rank = f => f.group === 'other' ? 3 : (f.required && !f.has) ? 0 : f.required ? 1 : 2;
   return out.map((f, i) => [f, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(x => x[0]);
 }
+// Collection chỉ còn các folder được chọn, theo đúng thứ tự chọn (giữ script và auth của folder cha như Newman)
+function tachFolder(col, names) {
+  const all = listFolders(col);
+  const item = names.map(n => {
+    const f = all.find(x => x.name === n); if (!f) return null;
+    if (!f.depth) return col.item.find(x => x.item && x.name === n);
+    const cha = col.item.find(x => x.item && x.name === f.parent);
+    return Object.assign({}, cha, { item: [cha.item.find(x => x.item && x.name === n)] });
+  }).filter(Boolean);
+  return Object.assign({}, col, { item });
+}
+// Biến bắt buộc mà nhóm folder này dùng nhưng không tự tạo ra -> [{ key, req, secret, tu: [folder khác có tạo biến đó] }]
+function bienFolderKhac(col, names, envKeys) {
+  const sc = scanCollection(tachFolder(col, names), envKeys), all = listFolders(col), noiTao = new Map();
+  for (const f of all) {
+    for (const k of scanCollection(tachFolder(col, [f.name]), envKeys).sets.keys()) {
+      const ds = noiTao.get(k) || []; if (f.depth && ds.includes(f.parent)) ds.splice(ds.indexOf(f.parent), 1);   // chỉ rõ folder con thay cho folder cha
+      noiTao.set(k, ds.concat(f.name));
+    }
+  }
+  const can = [...sc.uses].filter(([k, u]) => (u.required || sc.login.has(k) || sc.base.has(k)) && !sc.sets.has(k) && !sc.auto(k));
+  return can.map(([key, u]) => ({ key, req: u.req, secret: isSecretKey(key), tu: noiTao.get(key) || [] }));
+}
 // Biến bí mật đang có giá trị ngay trong file environment (chỉ trả tên, không trả giá trị) – cảnh báo trước khi commit
 const envSecretWarnings = env => (env.values || []).filter(v => isSecretKey(v.key, v) && v.value && !/^\{\{[^}]+\}\}$/.test(String(v.value).trim())).map(v => v.key);
 // Biến môi trường hệ điều hành PM_<tên biến> (vd PM_password, PM_dbToken) – dùng khi chạy dòng lệnh / CI, không phải lưu file
@@ -145,4 +169,4 @@ function applyInputs(env, inputs, secrets) {
 }
 const missingSecrets = (env, secrets) => SECRET_KEYS.filter(k => !((env.values || []).find(x => x.key === k && x.value)) && !secrets[k]);
 
-module.exports = { SECRET_KEYS, applySecrets, isSecretKey, scanCollection, detectFields, envSecretWarnings, envSecrets, applyInputs, missingSecrets };
+module.exports = { SECRET_KEYS, applySecrets, isSecretKey, scanCollection, detectFields, tachFolder, bienFolderKhac, envSecretWarnings, envSecrets, applyInputs, missingSecrets };
