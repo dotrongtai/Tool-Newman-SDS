@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
 const S = require('../data/ui-store');
+const KC = require('../data/key-chung');
 const E = require('../core/ui-runner');
 const R = require('../report/ui-report');
 const P = require('../core/ui-picker');
@@ -16,11 +17,13 @@ const DEMO = path.join(__dirname, '..', 'uitest', 'demo', 'index.html');
 const MAU = path.join(__dirname, '..', 'uitest', 'mau', 'bo-mau-demo.uitest.json');
 
 let installing = false;
+const keyMau = () => JSON.parse(fs.readFileSync(MAU, 'utf8')).keys;
 
 function state() {
-  const d = S.load();
+  const d = S.load(), mau = keyMau();
   return {
-    keys: d.keys, cases: d.cases, raSoat: S.raSoat(d), usage: S.usage(d.cases, d.keys), errors: Object.fromEntries(d.cases.map(c => [c.id, S.caseErrors(c, d.keys, d.cases)])),
+    keys: d.keys.map(k => Object.assign({}, k, { chan: KC.lyDoChan(k, d.keys, mau) })), haiBan: d.haiBan,
+    cases: d.cases, raSoat: S.raSoat(d), usage: S.usage(d.cases, d.keys), errors: Object.fromEntries(d.cases.map(c => [c.id, S.caseErrors(c, d.keys, d.cases)])),
     vars: Object.fromEntries(Object.entries(d.vars).filter(([k]) => !S.isSecretName(k))), secretNames: Object.keys(d.secrets),   // không bao giờ trả giá trị mật khẩu về trình duyệt
     caiDat: cleanOpts(d.caiDat), actions: S.ACTIONS, by: S.BY, roles: S.ROLES, browsers: E.BROWSER_NAMES,
     job: pubJob(), runs: [...runs.values()].reverse().map(pubRun), coLoi: fs.existsSync(R.TONG), picker: P.status(), dir: S.DIR,
@@ -31,20 +34,26 @@ const doc = (id, ctx) => { try { return TA.docNguon(id, ctx.apiRuns); } catch (e
 // trungSan: key cũ đang trỏ vào cùng phần tử trên trang web đang mở
 // trùng tên: luôn chặn. Trùng phần tử: báo { trung: true }, người dùng xác nhận thì gửi lại kèm boQuaTrung
 function luuKey({ key, old, boQuaTrung }, trungSan = []) {
-  const d = S.load(), k = S.cleanKey(Object.assign({}, key, { capNhat: null })), i = d.keys.findIndex(x => x.key === (old || k.key));
+  const d = S.load(), k = S.cleanKey(Object.assign(KC.boNhan(key || {}), { capNhat: null })), i = d.keys.findIndex(x => x.key === (old || k.key));
   if (old && i < 0) throw bad('Key "' + old + '" không còn trong kho – tải lại trang.');
+  chanHaiBan(d, old);
+  if (old && old !== k.key && KC.laChung(d.keys[i])) throw bad(`Key "${old}" ở kho chung, người khác đang dùng tên này nên không đổi tên được.`
+    + ' Sửa mô tả hoặc cách tìm thì được.');
   const sameName = old !== k.key && d.keys.find(x => x.key !== old && x.key.toLowerCase() === k.key.toLowerCase());
   if (sameName) throw bad(`Trùng tên: đã có key "${sameName.key}" (màn hình ${sameName.nhom}${sameName.moTa ? ', ' + sameName.moTa : ''}). Đặt tên khác hoặc sửa key đó.`);
   // sửa key mà không đổi cách tìm thì không hỏi lại
   const where = x => JSON.stringify([x.tim, x.trong || '']), same = !boQuaTrung && !(old && where(d.keys[i]) === where(k)) ? [...new Set(S.sameElement(k, d.keys, old).concat(trungSan))] : [], ten = same.length || boQuaTrung || i >= 0 ? [] : S.sameName(k, d.keys).filter(x => x.nhom.toLowerCase() === k.nhom.toLowerCase());
   let n = 0; if (old && old !== k.key) n = S.renameKey(d, old, k.key);
-  if (i >= 0) d.keys[i] = k; else d.keys.push(k);
+  if (i >= 0) d.keys[i] = KC.giuNhan(d.keys[i], k); else d.keys.push(k);
   const err = S.keyError(k, d.keys); if (err) throw bad(err);
   if (same.length) throw Object.assign(bad(S.sameElementMsg(same)), { trung: true });
   if (ten.length) throw Object.assign(bad(S.sameNameMsg(ten)), { trung: true });
   S.saveKeys(d.keys); if (n) S.saveCases(d.cases);
   return { renamed: n };
 }
+const chanHaiBan = (d, key) => {
+  if (d.haiBan.some(p => p.key === key)) throw bad(`Key "${key}" đang có 2 bản khác nhau. Chọn bản muốn dùng ở đầu danh sách Kho Key trước.`);
+};
 const vars = (d, ctx) => Object.assign({ demoUrl: ctx.demoUrl }, d.vars);
 const POST = {
   // trên trang đang mở mà trỏ chung 1 phần tử với key cũ thì cũng tính là trùng, dù cách tìm khác nhau
@@ -54,9 +63,27 @@ const POST = {
   },
   'key/ra-soat'({ ids }) { const d = S.load(), n = S.donKho(d, Array.isArray(ids) ? ids : []); if (!n) throw bad('Chưa chọn mục nào.'); S.saveKeys(d.keys); S.saveCases(d.cases); S.saveVars(d.vars, d.caiDat); return { n }; },
   'key/delete'({ key }) {
-    const d = S.load(), u = S.usage(d.cases, d.keys)[key];
+    const d = S.load(), k = d.keys.find(x => x.key === key), u = S.usage(d.cases, d.keys)[key]; chanHaiBan(d, key);
+    if (k && k.kho === 'sua') return S.saveKeys(d.keys.map(x => (x === k ? d.chung.find(s => s.key === key) : x)));   // bỏ bản đang sửa, về lại bản chung
     if (u) throw bad('Key đang được dùng ở ' + [...new Set(u.map(x => x.id || 'key ' + x.key))].slice(0, 5).join(', ') + '. Gỡ khỏi các nơi đó trước khi xoá.');
-    S.saveKeys(d.keys.filter(k => k.key !== key));
+    if (k && k.kho === 'chung') KC.ghi(d.chung.filter(s => s.key !== key));
+    S.saveKeys(d.keys.filter(x => x !== k));
+  },
+  // thử mọi key trên màn đang mở, ghi lại key nào hoạt động / trùng
+  async 'key/kiem-tra'(b, ctx) {
+    const cu = S.load(), r = await P.kiemTra(cu.keys, Object.assign(vars(cu, ctx), cu.secrets)), d = S.load();   // đọc lại: key có thể vừa được lưu trong lúc kiểm tra
+    const trung = KC.ganKetQua(d.keys, r.kq, cu.keys); S.saveKeys(d.keys);
+    return { url: r.url, kq: Object.fromEntries(Object.entries(r.kq).map(([k, x]) => [k, { tt: trung[k] ? 'trung' : x.tt, note: trung[k] ? `Cùng phần tử với "${trung[k]}"` : x.note }])) };
+  },
+  'key/dua-chung'({ keys }) {
+    const d = S.load(), ten = Array.isArray(keys) ? keys.map(String) : []; let moi;
+    try { moi = KC.duaVao(d.chung, d.keys, ten, keyMau()); } catch (e) { throw bad(e.message); }
+    KC.ghi(moi); S.saveKeys(d.keys); return { n: ten.length, file: KC.TEN };
+  },
+  // key riêng trùng tên key chung sau khi pull: người dùng chọn dùng bản nào
+  'key/chon-ban'({ key, ban }) {
+    const d = S.load(), p = d.haiBan.find(x => x.key === key); if (!p) throw bad('Key này không còn 2 bản, tải lại trang.');
+    if (ban === 'chung') S.saveKeys(d.keys, [key]); else S.saveKeys(d.keys.map(k => (k.key === key ? p : k)));
   },
   async 'key/test'({ key }, ctx) {
     const d = S.load(), k = S.cleanKey(key || {}); if (!k.key) k.key = '(key mới)';

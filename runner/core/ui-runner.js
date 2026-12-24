@@ -195,14 +195,15 @@ async function ktSoLanHien(page, step, val, ctx, res) {
   const m = String(val).trim().match(new RegExp('^' + OP_RE + '?\\s*(-?\\d+)\\s*(?:;\\s*(\\d+(?:[.,]\\d+)?))?$'));
   if (!m) throw new Error('Viết theo dạng số ; số giây theo dõi, vd 1 ; 5.');
   const giay = m[3] === undefined ? 5 : Math.min(600, Number(m[3].replace(',', '.'))), het = Date.now() + giay * 1000;
-  let truoc = 0, lan = 0, nhieuNhat = 0, how = '';
+  let truoc = 0, lan = 0, nhieuNhat = 0, how = '', cach1 = true;
   while (Date.now() < het && !ctx.stopped()) {
     const c = await countVisible(page, step.key, ctx); how = c.how;
     if (c.n > truoc) lan += c.n - truoc;
+    if (c.n && how !== locDesc(ctx.keys.get(step.key).tim[0])) cach1 = false;
     truoc = c.n; nhieuNhat = Math.max(nhieuNhat, c.n); await sleep(120);
   }
   const cmp = cmpNum(lan, (m[1] || '=') + ' ' + m[2]);
-  res.how = how; res.actual = String(lan); res.expected = cmp.text + ' lần trong ' + giay + ' giây';
+  res.keyDat = nhieuNhat === 1 && cach1; res.how = how; res.actual = String(lan); res.expected = cmp.text + ' lần trong ' + giay + ' giây';
   res.note = `Hiện ra ${lan} lần, cùng lúc nhiều nhất ${nhieuNhat}`;
   if (!cmp.ok) throw new Error(`Mong muốn hiện ra ${cmp.text} lần trong ${giay} giây, thực tế: ${lan} lần (cùng lúc nhiều nhất ${nhieuNhat}).`);
 }
@@ -214,7 +215,8 @@ async function doStep(st, step, ctx) {
   const left = missingVars(val).filter(n => !n.startsWith('$'));
   if (left.length && step.hd !== 'goi_kich_ban') throw new Error('Biến chưa có giá trị: ' + left.map(n => '{{' + n + '}}').join(', ') + ' – điền ở trang "Biến & cài đặt" hoặc dùng bước "Đặt biến" / "Lưu chữ vào biến" trước.');
   const res = { note: '', how: '' };
-  const el = async (visible = true, t = tmo) => { const r = await resolve(page, step.key, ctx, t, visible); res.how = r.how; if (r.warn) res.note = r.warn; return r.loc; };
+  // keyDat: cách tìm 1 ra đúng 1 phần tử, bước PASS thì key được tính là đã xác nhận
+  const el = async (visible = true, t = tmo) => { const r = await resolve(page, step.key, ctx, t, visible); res.how = r.how; res.keyDat = !r.warn; if (r.warn) res.note = r.warn; return r.loc; };
   const secs = (v, def) => { const n = Number(String(v).replace(',', '.')); return n > 0 ? Math.min(600, n) * 1000 : def; };
   switch (step.hd) {
     case 'mo_trang': {

@@ -153,6 +153,22 @@ async function test(k, keys, vars) {
   return { found, warn, cach, url: page.url() };
 }
 
+// thử mọi key trên màn đang mở. tt: dat (cách 1 ra đúng 1 phần tử) | nhieu | duPhong (cách 1 hỏng) | khong; cung: key khác trỏ cùng phần tử
+async function kiemTra(keys, vars) {
+  if (!alive()) throw new Error('Chưa mở web. Bấm "Mở web để bắt phần tử" ở trang Kho Key, vào đúng màn hình rồi kiểm tra lại.');
+  const page = current(), ctx = Object.assign(tatCa(keys), { vars }), kq = {}, thay = [];
+  for (const k of keys) {
+    const r = await E.resolve(page, k.key, ctx, 0).catch(e => { if (!alive()) throw new Error('Trình duyệt đã đóng khi đang kiểm tra.'); return { loi: E.cleanErr(e) }; });
+    kq[k.key] = { tt: r.loi ? 'khong' : r.idx ? 'duPhong' : r.warn ? 'nhieu' : 'dat', note: r.loi || r.warn, cung: [] };
+    const h = r.loc && kq[k.key].tt !== 'nhieu' && await r.loc.elementHandle({ timeout: 1000 }).catch(() => null); if (h) thay.push([k.key, h]);
+  }
+  const cap = await page.evaluate(els => {
+    if (!window.__uitDatCur) return []; const ra = els.map(a => { window.__uitDatCur(a); return els.map(b => window.__uitCungCur(b)); }); window.__uitDatCur(null); return ra;
+  }, thay.map(x => x[1]));
+  cap.forEach((hang, i) => hang.forEach((cung, j) => { if (cung && i !== j) kq[thay[i][0]].cung.push(thay[j][0]); }));
+  return { kq, url: page.url() };
+}
+
 const close = async () => { if (ses) await ses.browser.close().catch(() => {}); ses = null; };
 const status = () => ({ open: alive(), browser: alive() ? ses.name : '', url: alive() ? current().url() : '' });
 // key đang nhập trong tool trùng key nào, thử trên trang đang mở (không mở trình duyệt thì bỏ qua)
@@ -161,4 +177,4 @@ async function trungKhiLuu(k, keys, vars) {
   if (!await l.loc.evaluate(el => window.__uitDatCur && (window.__uitDatCur(el), true), null, { timeout: 1000 }).catch(() => false)) return [];
   return (await trungKhiBam(page, keys, vars)).same;
 }
-module.exports = { open, scan, goiY, trungKhiLuu, test, close, status, _page: () => (alive() ? current() : null) };
+module.exports = { open, scan, goiY, trungKhiLuu, test, kiemTra, close, status, _page: () => (alive() ? current() : null) };

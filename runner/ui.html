@@ -247,10 +247,12 @@
       <!-- ============ Test UI Web: 4 trang, nội dung do ui/uitest.js dựng ============ -->
       <section class="page" id="page-ui-keys" data-page="ui-keys" aria-labelledby="h-ui-keys" hidden>
         <div class="page__head"><div><h1 class="page__title" id="h-ui-keys">Kho Key</h1><p class="page__desc">Mỗi key là tên của một nút, ô nhập hoặc phần tử trên web, dùng chung cho mọi kịch bản. Web đổi giao diện thì chỉ sửa key ở đây.</p></div>
-          <button type="button" class="btn btn--primary" id="ukAdd"><span data-icon="plus"></span><span>Thêm key</span></button></div>
+          <div class="row row--wrap"><button type="button" class="btn" id="ukXacNhan" title="Kiểm tra key có hoạt động, có trùng không, rồi đưa vào kho chung"><span data-icon="check"></span><span>Xác nhận key</span></button>
+          <button type="button" class="btn btn--primary" id="ukAdd"><span data-icon="plus"></span><span>Thêm key</span></button></div></div>
         <section class="card uit-pick" id="ukPick"></section>
         <section class="card card--flush"><div class="toolbar"><div class="search"><span data-icon="search"></span><label class="u-sr" for="ukSearch">Tìm key</label><input class="input" type="search" id="ukSearch" placeholder="Tìm tên key, mô tả, cách tìm..."></div>
-          <label class="u-sr" for="ukGroup">Màn hình</label><select class="input input--sm uit-auto" id="ukGroup"></select><label class="check u-sm"><input type="checkbox" id="ukUnused"> Chưa dùng</label></div><div id="ukSoat"></div><div id="ukList"></div></section>
+          <label class="u-sr" for="ukGroup">Màn hình</label><select class="input input--sm uit-auto" id="ukGroup"></select><label class="u-sr" for="ukKho">Kho</label>
+          <select class="input input--sm uit-auto" id="ukKho"><option value="">Cả 2 kho</option><option value="chung">Kho chung</option><option value="rieng">Kho riêng</option></select><label class="check u-sm"><input type="checkbox" id="ukUnused"> Chưa dùng</label></div><div id="ukSoat"></div><div id="ukList"></div></section>
       </section>
 
       <section class="page" id="page-ui-cases" data-page="ui-cases" aria-labelledby="h-ui-cases" hidden>

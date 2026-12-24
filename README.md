@@ -29,6 +29,7 @@ Menu trái → nhóm **Test UI Web**. Cần Node.js 18 trở lên và Edge hoặ
    - **Từng phần tử (Alt+X):** bấm vào nút, ô hoặc chữ cần lấy → bảng **Lưu key** hiện ở góc phải trang web → bấm **Lưu key**.
 
    Trùng tên key thì tool chặn, trùng phần tử đã có key (kể cả khi cách tìm khác nhau) thì tool báo key cũ và chỉ lưu thêm khi bấm **Vẫn lưu**. Chỉ bắt được trong cửa sổ trình duyệt do tool mở, không phải trình duyệt bạn đang dùng hằng ngày.
+   **Key dùng chung cho cả nhóm:** bấm **Xác nhận key** → **Kiểm tra key trên màn này**. Key tìm đúng 1 phần tử và không trùng key khác thì đưa được vào kho chung `key-chung/keys.json`. Commit và push file đó, người khác pull về là có key. Chi tiết: mục "Kho key chung" trong [HUONG_DAN](runner/HUONG_DAN.md).
 3. **Kịch bản UI** → **Sinh từ test API** (xem bên dưới), hoặc **Tạo kịch bản** rồi tự ghép: mỗi bước chọn Hành động, Key, Giá trị → **Lưu & chạy thử**.
 4. **Chạy UI** → tick kịch bản → **Chạy** → bấm vào dòng FAIL để xem bước lỗi và ảnh màn hình → **Lưu báo cáo** (HTML + MD trong `ketqua/`).
 
@@ -41,7 +42,7 @@ Menu trái → nhóm **Test UI Web**. Cần Node.js 18 trở lên và Edge hoặ
 
 - **Dùng lại:** 1 key dùng cho mọi kịch bản. Web đổi giao diện thì sửa key một chỗ. Key có thể có cách tìm dự phòng và chứa biến, vd nút có tên `{{tenMon}}`.
 - **Kịch bản con:** viết Đăng nhập một lần, tick "Kịch bản con", nơi khác dùng hành động **Gọi kịch bản con**. Chọn thêm Key thì bước này được bỏ qua khi key đó đang hiện sẵn.
-- **Chia sẻ:** nút **Xuất / Nhập bộ test** (không kèm biến đã tick Ẩn). Mật khẩu gõ thẳng vào ô Giá trị thì vẫn nằm trong file, vì vậy hãy dùng biến.
+- **Chia sẻ:** key thì đưa vào kho chung rồi push; kịch bản thì dùng nút **Xuất / Nhập bộ test** (không kèm biến đã tick Ẩn). Mật khẩu gõ thẳng vào ô Giá trị thì vẫn nằm trong file, vì vậy hãy dùng biến.
 - **Dòng lệnh / CI:** `node run_ui.js --all`, `--id "TC_UI_001"`, `--nhom "Bán hàng"`, `--tag smoke`; mã thoát 1 khi có FAIL.
 - **Chưa hỗ trợ:** phần tử nằm trong iframe, kéo thả, kiểm tra nội dung phiếu in.
 - **Test của chính tool:** `npm test` (kiểm tra code + test phần API + test phần UI). Chạy riêng: `npm run kiem-tra`, `npm run test:api`, `npm run test:ui`.
@@ -133,13 +134,16 @@ Mã thoát `1` khi có case FAIL (dùng được cho CI chạy trong mạng nộ
 ├── *.postman_collection.json      collection của bạn (tự import, không commit)
 ├── *.postman_environment.json     environment của bạn (tự import, không commit)
 ├── *.sql                          câu SQL tra cứu riêng (không commit)
+├── key-chung/keys.json            kho key chung (CÓ commit, người khác pull về là dùng được)
+├── ui-test/                       kho key riêng, kịch bản, biến UI của từng người (không commit)
 ├── ketqua/                        báo cáo (không commit)
 └── runner/                        công cụ chạy test
     ├── server.js  ui.html         mở cổng, chia đường dẫn; trang giao diện
     ├── cap_nhat.js                nút "Cập nhật tool": nạp mã mới, cài thư viện thiếu, tự mở lại
     ├── core/                      lớp 1, chạy test: api-runner (Newman), api-session (điều phối lượt chạy API), api-checks, api-result, curl,
     │                              ui-runner (Playwright), ui-session, ui-picker + ui-overlay (bắt phần tử), ui-from-api (sinh kịch bản từ test API)
-    ├── data/                      lớp 2, dữ liệu: paths (vị trí file), config, collection, variables, overrides, ui-store (Kho Key, kịch bản)
+    ├── data/                      lớp 2, dữ liệu: paths (vị trí file), config, collection, variables, overrides, ui-store (Kho Key, kịch bản),
+    │                              key-chung (kho key chung)
     ├── server/  ui/               lớp 3: đường dẫn cho giao diện (api-routes, ui-routes) và giao diện
     ├── safety/  report/           lớp 4: che mật khẩu; báo cáo md / html
     ├── uitest/                    trang demo và bộ kịch bản mẫu

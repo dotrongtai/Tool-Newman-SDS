@@ -42,6 +42,27 @@
 ## Test UI Web theo Key
 Menu trái → **Kho Key** (bắt nút / ô trên web), **Kịch bản UI** (ghép bước), **Biến UI**, **Chạy UI**. Hướng dẫn từng bước: mục "Test UI Web theo Key" trong [README](../README.md). Báo cáo UI có tên `<thời gian>_UI_<tên>.html/.md`, bản mới nhất `latest-ui.html`. Case UI lỗi tự lưu ở `ketqua\loi-ui`, mở `tong-hop-loi.html` để xem tất cả.
 
+### Kho key chung: xác nhận key rồi chia sẻ qua git
+Tool có 2 kho, hiện chung một danh sách ở trang **Kho Key** (cột Trạng thái, bộ lọc Kho chung / Kho riêng):
+- **Kho riêng** `ui-test/keys.json`: chỉ có trên máy bạn. Key vừa bắt nằm ở đây.
+- **Kho chung** `key-chung/keys.json`: được commit lên git. Chỉ có key, không có mật khẩu, biến hay kịch bản.
+
+Đưa key vào kho chung:
+1. **Mở web để bắt phần tử**, vào đúng màn hình.
+2. Bấm **Xác nhận key** → **Kiểm tra key trên màn này**. Mỗi màn kiểm tra một lần.
+   - **Đạt**: cách tìm 1 ra đúng 1 phần tử.
+   - **Trùng**: cùng phần tử với key khác, có ghi tên key đó. Dùng lại key kia và xoá key này.
+   - **Khớp nhiều chỗ** / **Cách 1 hỏng**: bấm Sửa ở key để chọn cách tìm cụ thể hơn.
+   - **Không thấy ở màn này**: có thể key thuộc màn khác, chưa kết luận là hỏng.
+3. Bấm **Đưa ... key vào kho chung**, rồi chạy 3 lệnh git tool hiện ra. Tool không tự commit hay push.
+4. Người khác `git pull`, tải lại trang là có key.
+
+- **Thông báo hiện rồi tắt nhanh:** chạy một kịch bản có dùng key đó. Bước PASS và tìm thấy đúng 1 phần tử thì key được xác nhận.
+- **Sửa key chung:** máy bạn dùng bản đang sửa (nhãn "Chung, đang sửa"), người khác vẫn dùng bản cũ tới khi bạn xác nhận, đưa lại vào kho chung và push. Đổi cách tìm thì phải xác nhận lại. Key chung không đổi tên được.
+- **Key có 2 bản khác nhau:** pull về một key trùng tên với key riêng nhưng cách tìm khác. Tool dùng bản ở kho chung và hỏi bạn ở đầu danh sách, không tự xoá bản của bạn.
+- **Báo "còn dấu xung đột git":** hai người cùng sửa một chỗ. Mở file theo dòng tool báo, giữ key của cả hai bên, xoá các dòng `<<<<<<<`, `=======`, `>>>>>>>`, thêm dấu phẩy giữa các dòng key nếu thiếu, rồi bấm Thử lại.
+- Không đưa vào được: key của bộ mẫu demo, key có địa chỉ web / IP trong cách tìm (đổi máy chủ là hỏng).
+
 ### Đếm request, đếm thông báo, ngắt mạng (nhóm hành động "Mạng")
 Dùng khi cần kiểm web gọi API bao nhiêu lần (thay cho đếm tay trong F12 > Network).
 - **Bắt đầu đếm request** – Giá trị `tên = phần URL`, có thể ghi method: `tienTrinh = GET async-process/get-with-paging`. Chỉ đếm lời gọi API (xhr / fetch) trên mọi tab của kịch bản, tính từ bước này. Dùng lại cùng tên thì đếm lại từ 0.

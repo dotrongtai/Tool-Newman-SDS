@@ -608,11 +608,11 @@ select.input { cursor: pointer; }
 .uit-pick { display: flex; flex-direction: column; gap: var(--sp-2); }
 .uit-pick__row { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
 .uit-pick__row .input { flex: 1 1 18rem; }
-.uit-keys { --cols: minmax(0, 1.3fr) minmax(0, 1.4fr) 7rem 8.5rem; }
+.uit-keys { --cols: minmax(0, 1.3fr) minmax(0, 1.4fr) 10rem 6.5rem 8.5rem; }
 @container (max-width: 40rem) {
   .uit-keys .table__head { display: none; }
   .uit-keys .table__row { grid-template-columns: minmax(0, 1fr) auto; }
-  .uit-keys .table__row > :nth-child(-n+2) { grid-column: 1 / -1; }
+  .uit-keys .table__row > :nth-child(-n+3) { grid-column: 1 / -1; }
 }
 .uit-key { font-family: var(--font-mono); font-size: var(--fs-sm); font-weight: 650; overflow-wrap: anywhere; }
 .uit-group { padding: .5rem var(--sp-4); background: var(--c-surface-2); border-bottom: 1px solid var(--c-border); font-size: var(--fs-xs); font-weight: 700; color: var(--c-text-muted); }
@@ -655,6 +655,11 @@ select.input { cursor: pointer; }
 .uit-sub--steps { margin: var(--sp-4) 0 var(--sp-2); }
 .uit-joberr { padding: var(--sp-3); }
 .uit-sug { display: flex; align-items: center; gap: var(--sp-2); padding: .3rem 0; border-bottom: 1px solid var(--c-border); font-size: var(--fs-sm); }
+/* một key trong bảng Xác nhận key */
+.uit-xn { display: flex; align-items: flex-start; gap: var(--sp-2); min-height: var(--row-h); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--c-border); font-size: var(--fs-sm); }
+.uit-xn:last-child { border-bottom: 0; }
+.uit-xn .badge { flex: none; }
+@media (max-width: 40em) { .uit-xn { flex-wrap: wrap; } .uit-xn > .u-wrap { flex: 1 1 70%; } }
 .uit-vars { display: flex; flex-direction: column; gap: var(--sp-2); }
 .uit-var { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto auto; gap: var(--sp-2); align-items: center; }
 .uit-res { --cols: 6rem minmax(0, 1fr) 5rem; }

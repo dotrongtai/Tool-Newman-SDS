@@ -16,7 +16,7 @@ const SKIP = /^(node_modules|config\.json|\.secrets\.json|\.inputs\.json|sua-kie
 fs.cpSync(SRC, RUN, { recursive: true, filter: f => !SKIP.test(path.relative(SRC, f)) });
 fs.symlinkSync(path.join(SRC, 'node_modules'), path.join(RUN, 'node_modules'), 'junction');
 process.env.EASYPOS_DATA_DIR = tmp;
-const E = require('../core/ui-runner'), S = require('../data/ui-store'), P = require('../core/ui-picker');
+const E = require('../core/ui-runner'), S = require('../data/ui-store'), P = require('../core/ui-picker'), KC = require('../data/key-chung');
 let srv, base, br, page;
 const env = Object.assign({}, process.env, { EASYPOS_DATA_DIR: tmp, PORT: '18765', UIT_HEADLESS_PICKER: '1' });
 const get = u => fetch(base + '/api/ui/' + u).then(r => r.json());
@@ -371,6 +371,80 @@ test('rà soát Kho Key: gộp key chọn mục cố định, bỏ key thừa, k
   const r = S.raSoat(d); assert.deepEqual(r.map(x => [x.viec, x.keys]), [['gop', ['chon_chi_nhanh', 'm.quan_b_02']], ['xoa', ['m.svg']], ['trung', ['luu', 'm.nut_luu']]], 'key đang dùng thì không đề nghị xoá');
   S.donKho(d, r.map(x => x.id)); assert.deepEqual(d.keys.map(x => x.key).sort(), ['chon_chi_nhanh', 'luu', 'm.div']); assert.equal(d.vars.ten_chi_nhanh, 'Quán A 01');
   assert.deepEqual(d.cases[0].buoc.map(s => [s.hd, s.key, s.gt]), [['bam', 'chon_chi_nhanh', 'Quán B 02'], ['dat_bien', '', 'ten_chi_nhanh=Quán A 01'], ['kt_thay', 'chon_chi_nhanh', ''], ['bam', 'luu', ''], ['bam', 'm.div', '']]); assert.deepEqual(S.raSoat(d), []); assert.deepEqual(S.caseErrors(d.cases[0], d.keys, d.cases), []);
+});
+
+test('kho key chung: ghép 2 kho, chỉ ghi kho riêng, giữ key khi đổi nhánh, hỏi khi có 2 bản', () => {
+  const css = value => [{ by: 'css', value }], k = (key, tim, x) => S.cleanKey(Object.assign({ key, nhom: 'M', tim: css(tim), capNhat: '2026-01-01' }, x)), kho = d => Object.fromEntries(d.keys.map(x => [x.key, x.kho]));
+  const giu = [S.F.keys, KC.FILE].map(f => (fs.existsSync(f) ? fs.readFileSync(f) : null));
+  try {
+    fs.rmSync(KC.FILE, { force: true }); fs.writeFileSync(S.F.keys, JSON.stringify({ keys: [{ key: 'cu', tim: css('#cu') }] }));
+    assert.deepEqual(S.load().keys.map(x => [x.kho, x.xacNhan]), [['rieng', undefined]], 'dữ liệu cũ: key riêng, chưa xác nhận');
+    KC.ghi([k('b', '#b', { xacNhan: '2026-01-02' }), k('a', '#a', { trungVoi: 'x' })]); const txt = fs.readFileSync(KC.FILE, 'utf8');
+    assert.deepEqual(txt.split('\n').map(l => l.slice(0, 9)), ['{"version', '{"key":"a', '{"key":"b', ']}', ''], 'mỗi key 1 dòng, sắp theo tên'); assert.ok(!txt.includes('trungVoi'));
+    let d = S.load(); assert.deepEqual(kho(d), { a: 'chung', b: 'chung', cu: 'rieng' });
+    // sửa key chung: chỉ ghi ở kho riêng, sửa về như cũ thì lại là bản chung
+    d.keys.find(x => x.key === 'a').moTa = 'sửa'; S.saveKeys(d.keys); assert.equal(fs.readFileSync(KC.FILE, 'utf8'), txt); d = S.load(); assert.equal(kho(d).a, 'sua');
+    d.keys.find(x => x.key === 'a').moTa = ''; S.saveKeys(d.keys); d = S.load(); assert.equal(kho(d).a, 'chung');
+    // chuyển sang nhánh chưa có kho chung: key a còn bản dự phòng; người khác đổi key a thì dùng bản mới, không hỏi
+    fs.rmSync(KC.FILE); assert.deepEqual(kho(S.load()), { a: 'rieng', cu: 'rieng' }); KC.ghi([k('a', '#a_moi', { capNhat: '2026-02-01' })]); d = S.load(); assert.equal(d.keys.find(x => x.key === 'a').tim[0].value, '#a_moi'); assert.deepEqual(d.haiBan, []);
+    // pull về key trùng tên với key riêng nhưng cách tìm khác: giữ cả hai tới khi chọn
+    KC.ghi([k('cu', '#khac')]); d = S.load(); assert.deepEqual([d.keys.find(x => x.key === 'cu').tim[0].value, d.haiBan[0].tim[0].value], ['#khac', '#cu']);
+    S.saveKeys(d.keys); assert.equal(S.load().haiBan.length, 1, 'lưu việc khác không làm mất bản riêng');
+    S.saveKeys(d.keys.map(x => (x.key === 'cu' ? d.haiBan[0] : x))); d = S.load(); assert.deepEqual([kho(d).cu, d.haiBan.length, d.keys.find(x => x.key === 'cu').tim[0].value], ['sua', 0, '#cu']);
+    KC.ghi([k('cu', '#khac_nua', { capNhat: '2026-03-01' })]); d = S.load(); assert.equal(d.haiBan.length, 1, 'bản chung đổi sau khi mình sửa thì hỏi lại'); S.saveKeys(d.keys, ['cu']); assert.equal(S.load().haiBan.length, 0);
+    // file còn dấu xung đột: báo tên file + dòng, không ghi đè
+    const hong = fs.readFileSync(KC.FILE, 'utf8').replace('{"key"', '<<<<<<< HEAD\r\n{"key"'); fs.writeFileSync(KC.FILE, hong);
+    assert.throws(() => S.load(), /File key-chung\/keys\.json còn dấu xung đột git ở dòng 2/); assert.throws(() => S.saveKeys([]), /xung đột/); assert.equal(fs.readFileSync(KC.FILE, 'utf8'), hong);
+    fs.writeFileSync(KC.FILE, '{"keys":['); assert.throws(() => S.load(), /File key-chung\/keys\.json/);
+  } finally { [S.F.keys, KC.FILE].forEach((f, i) => (giu[i] ? fs.writeFileSync(f, giu[i]) : fs.rmSync(f, { force: true }))); }
+});
+
+test('kho key chung: lý do chưa đưa vào được; dọn key không bỏ key chung', () => {
+  const k = (key, value, x) => Object.assign(S.cleanKey({ key, nhom: 'M', moTa: key, tim: [{ by: 'css', value }], capNhat: '2', xacNhan: '2' }), { kho: 'rieng' }, x), a = k('a', '#a', { kho: 'chung' });
+  const ly = (x, ...khac) => KC.lyDoChan(x, [x, ...khac], [{ key: 'demo.x' }]);
+  assert.equal(ly(k('b', '#b'), a), ''); assert.match(ly(k('b', '#b', { xacNhan: undefined })), /Chưa xác nhận/); assert.match(ly(k('demo.x', '#b')), /bộ mẫu/); assert.match(ly(k('A', '#b'), a), /Trùng tên/);
+  assert.match(ly(k('b', '#a', { capNhat: '1' }), a), /Trùng với "a" đã có ở kho chung/); assert.match(ly(k('b', '#b', { trungVoi: 'a' }), a), /Trùng với "a"/); assert.equal(ly(k('b', '#b', { trungVoi: 'da_xoa' })), '');
+  assert.match(ly(k('b', 'a[href="http://10.0.0.5/x"]')), /địa chỉ web/); assert.throws(() => KC.duaVao([], [k('c', '#c', { trong: 'b' }), k('b', '#b')], ['c'], []), /key cha "b"/);
+  assert.deepEqual(KC.duaVao([], [k('c', '#c', { trong: 'b' }), k('b', '#b')], ['c', 'b'], []).length, 2);
+  const d = { vars: {}, cases: [S.cleanCase({ id: 'A', ten: 'A', buoc: [step('bam', 'cu_hon')] })], keys: [k('cu_hon', '#a', { capNhat: '1' }), a, k('svg', '#z', { kho: 'chung', moTa: 'svg' })] };
+  const r = S.raSoat(d); assert.deepEqual(r.map(x => x.keys), [['a', 'cu_hon']]); S.donKho(d, r.map(x => x.id)); assert.equal(d.cases[0].buoc[0].key, 'a');
+  assert.ok(!JSON.stringify(S.exportPack({ keys: d.keys, cases: [], vars: {} })).match(/kho|xacNhan/));
+});
+
+test('trên giao diện: xác nhận key, đưa vào kho chung, máy khác chỉ có kho chung vẫn chạy được', async () => {
+  await P.close(); await post('picker/close'); const cu = fs.readFileSync(S.F.keys), luu = (key, value, x) => post('key', { key: Object.assign({ key, nhom: 'Kho chung', moTa: key, tim: [{ by: 'css', value }] }, x), boQuaTrung: true });
+  const lay = async ten => (await get('state')).keys.find(k => k.key === ten), p = await br.newPage({ viewport: { width: 1366, height: 900 } }), errs = []; p.on('pageerror', e => errs.push(e.message));
+  try {
+    fs.writeFileSync(S.F.keys, '{"keys":[]}'); await p.goto(base + '/#/ui-keys'); await p.reload(); const mo = p.locator('#ukXacNhan'), o = p.locator('.drawer');
+    await mo.click(); await o.getByText('Không có key riêng nào').waitFor(); assert.equal(await o.getByRole('button', { name: 'Kiểm tra key trên màn này' }).isDisabled(), true); await p.keyboard.press('Escape');
+    for (const [k, v] of [['kc.tai_khoan', '#u'], ['kc.mat_khau', '#p'], ['kc.tai_khoan_2', 'input#u'], ['kc.nhieu', 'input'], ['kc.man_khac', '#khong_co'], ['kc.loi', '#err:not(:empty)']]) assert.equal((await luu(k, v)).http, 200);
+    await luu('kc.du_phong', '#hong', { tim: [{ by: 'css', value: '#hong' }, { by: 'css', value: '#f button' }] });
+    assert.match((await post('key/kiem-tra')).error, /Chưa mở web/); assert.match((await post('key/dua-chung', { keys: ['kc.tai_khoan'] })).error, /Chưa xác nhận/);
+    await post('picker/open', { url: base + '/demo/' }); await p.reload(); await mo.click(); await o.getByRole('button', { name: 'Kiểm tra key trên màn này' }).click(); await o.getByText('Kết quả:').waitFor();
+    const dong = ten => o.locator('.uit-xn', { has: p.locator(`[data-xn="${ten}"]`) }), chu = async ten => (await dong(ten).innerText()).replace(/\s+/g, ' ');
+    assert.match(await chu('kc.tai_khoan'), /Đạt.*đã xác nhận/); assert.match(await chu('kc.tai_khoan_2'), /Trùng với "kc.tai_khoan"/); assert.match(await chu('kc.nhieu'), /Khớp nhiều chỗ/); assert.match(await chu('kc.man_khac'), /Không thấy ở màn này/); assert.match(await chu('kc.du_phong'), /Cách 1 hỏng/);
+    assert.equal(await dong('kc.tai_khoan_2').locator('input').isDisabled(), true); if (process.env.UIT_SHOT) await p.screenshot({ path: process.env.UIT_SHOT + '/xac-nhan-key.png' });
+    await dong('kc.mat_khau').locator('input').uncheck(); await o.getByRole('button', { name: 'Đưa 1 key vào kho chung' }).click(); await o.getByText('git add key-chung/keys.json').waitFor();
+    if (process.env.UIT_SHOT) await p.screenshot({ path: process.env.UIT_SHOT + '/da-dua-vao-kho-chung.png' }); await p.keyboard.press('Escape'); await p.locator('#ukKho').selectOption('chung');
+    assert.equal(await p.locator('#ukList .table__row').count(), 1); if (process.env.UIT_SHOT) { await p.locator('#ukKho').selectOption(''); await p.screenshot({ path: process.env.UIT_SHOT + '/kho-key.png' }); }
+    // sửa key chung: nhãn đang sửa, mất xác nhận; không đổi tên; bỏ bản sửa thì về bản chung
+    const goc = await lay('kc.tai_khoan'); assert.equal(goc.kho, 'chung'); assert.match((await post('key', { key: Object.assign({}, goc, { key: 'kc.ten_moi' }), old: goc.key })).error, /không đổi tên được/);
+    await post('key', { key: Object.assign({}, goc, { tim: [{ by: 'css', value: '#u.x' }], xacNhan: 'giả' }), old: goc.key, boQuaTrung: true }); let k = await lay(goc.key); assert.deepEqual([k.kho, k.xacNhan, k.chan], ['sua', undefined, 'Chưa xác nhận']);
+    await post('key/delete', { key: goc.key }); assert.equal((await lay(goc.key)).kho, 'chung');
+    // bước PASS tìm thấy phần tử thì key được xác nhận; bước "không hiện" thì không
+    await post('case', { kb: { id: 'KC_1', ten: 'Kho chung', buoc: [step('mo_trang', '', '{{demoUrl}}'), step('nhap', 'kc.tai_khoan', 'a'), step('kt_khong_thay', 'kc.man_khac'), step('bam', 'kc.du_phong'), step('kt_thay', 'kc.loi')] } });
+    assert.equal((await lay('kc.loi')).xacNhan, undefined);
+    await post('run', { ids: ['KC_1'], opts: { timeout: 2 } }); assert.equal((await finish()).job.cases[0].status, 'pass'); assert.ok((await lay('kc.loi')).xacNhan); assert.equal((await lay('kc.man_khac')).xacNhan, undefined); assert.equal((await lay('kc.du_phong')).xacNhan, undefined);
+    // máy khác: kho riêng trống, chỉ pull được kho chung
+    fs.writeFileSync(S.F.keys, '{"keys":[]}'); await post('case', { kb: { id: 'KC_2', ten: 'Máy khác', buoc: [step('mo_trang', '', '{{demoUrl}}'), step('nhap', 'kc.tai_khoan', 'a'), step('kt_gia_tri', 'kc.tai_khoan', 'a')] } });
+    await post('run', { ids: ['KC_2'], opts: { timeout: 2 } }); assert.equal((await finish()).job.cases[0].status, 'pass');
+    // trùng tên khác cách tìm: hỏi ở đầu danh sách
+    fs.writeFileSync(S.F.keys, JSON.stringify({ keys: [{ key: 'kc.tai_khoan', nhom: 'M', tim: [{ by: 'css', value: '#cua_toi' }] }] })); await p.reload(); await p.getByText('có 2 bản khác nhau').waitFor(); if (process.env.UIT_SHOT) await p.screenshot({ path: process.env.UIT_SHOT + '/hai-ban.png' });
+    assert.match((await post('key/delete', { key: 'kc.tai_khoan' })).error, /2 bản/); await p.getByRole('button', { name: 'Dùng bản của máy này' }).click(); await p.getByText('có 2 bản khác nhau').waitFor({ state: 'detached' }); k = await lay('kc.tai_khoan'); assert.deepEqual([k.kho, k.tim[0].value], ['sua', '#cua_toi']);
+    // xoá key chung: mất khỏi file chung
+    await post('key/delete', { key: 'kc.tai_khoan' }); for (const id of ['KC_1', 'KC_2']) await post('case/delete', { id }); await p.reload(); await p.locator('#ukList [data-act=del]').click(); await p.getByText('người khác pull về cũng mất key này').waitFor(); await p.getByRole('button', { name: 'Xoá key chung' }).click(); await p.getByText('Đã xoá key.').waitFor();
+    assert.deepEqual(KC.doc(), []); assert.deepEqual(errs, []);
+  } finally { await post('picker/close'); fs.writeFileSync(S.F.keys, cu); fs.rmSync(KC.FILE, { force: true }); await p.close(); }
 });
 
 test('đọc số trên màn hình đúng kiểu viết Việt Nam', () => { const v = { a: '1.000', b: 'Tồn: 1,5', c: '30.000 đ', d: '12' }; assert.equal(E.interp('{{a+1}} {{b+1}} {{c+0}} {{d+3}}', v), '1001 2.5 30000 15'); });

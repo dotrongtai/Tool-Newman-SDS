@@ -5,12 +5,14 @@
  *   ui-test/cases.json     kịch bản: các bước "Hành động + Key + Giá trị"
  *   ui-test/bien.json      biến dùng trong kịch bản ({{baseUrl}}, {{taiKhoan}}...) + cài đặt chạy
  *   ui-test/.bien-mat.json mật khẩu / token (ô ẩn) – chỉ lưu trên máy này
- * Chia sẻ cho người khác: Xuất bộ test (.uitest.json) rồi người kia Nhập bộ test.
+ * Chia sẻ cho người khác: key đã xác nhận thì đưa vào kho chung (data/key-chung.js, commit lên git);
+ * kịch bản thì Xuất bộ test (.uitest.json) rồi người kia Nhập bộ test.
  */
 'use strict';
 const fs = require('fs');
 const path = require('path');
 const { AUTO } = require('./paths');
+const KC = require('./key-chung');
 
 const DIR = path.join(AUTO, 'ui-test');
 const F = { keys: path.join(DIR, 'keys.json'), cases: path.join(DIR, 'cases.json'), vars: path.join(DIR, 'bien.json'), secrets: path.join(DIR, '.bien-mat.json'), khe: path.join(DIR, 'sinh-tu-api.json') };
@@ -115,6 +117,8 @@ function cleanKey(k) {
     tim: (Array.isArray(k.tim) ? k.tim : []).map(cleanLocator).filter(l => l.value),
     trong: str(k.trong).trim() || undefined,
     capNhat: k.capNhat || new Date().toISOString(),
+    xacNhan: k.xacNhan || undefined, trungVoi: k.trungVoi || undefined,
+    suaTu: k.suaTu || undefined, daChung: k.daChung ? true : undefined,   // ý nghĩa 4 dấu này: data/key-chung.js
   };
 }
 function keyError(k, all) {
@@ -168,9 +172,23 @@ function caseErrors(c, keys, cases) {
 
 function load() {
   const k = readJson(F.keys, { keys: [] }), c = readJson(F.cases, { cases: [] }), v = readJson(F.vars, { values: {}, caiDat: {} });
-  return { keys: (k.keys || []).map(cleanKey), cases: (c.cases || []).map(cleanCase), vars: v.values || {}, caiDat: v.caiDat || {}, secrets: readJson(F.secrets, {}), khe: readJson(F.khe, {}) };
+  const chung = KC.doc().map(cleanKey), { keys, haiBan } = KC.ghep(chung, (k.keys || []).map(cleanKey));   // key thiếu dấu xác nhận (dữ liệu cũ): key riêng, chưa xác nhận
+  return {
+    keys, haiBan, chung, cases: (c.cases || []).map(cleanCase), vars: v.values || {}, caiDat: v.caiDat || {},
+    secrets: readJson(F.secrets, {}), khe: readJson(F.khe, {}),
+  };
 }
-const saveKeys = keys => writeJson(F.keys, { version: 1, keys: keys.slice().sort((a, b) => (a.nhom + a.key).localeCompare(b.nhom + b.key, 'vi')) });
+// nhận danh sách đã ghép, chỉ ghi phần của kho riêng. chonChung: key trùng tên mà người dùng chọn bản ở kho chung
+function saveKeys(keys, chonChung) {
+  const rieng = KC.tachRieng(keys, KC.doc().map(cleanKey), (readJson(F.keys, { keys: [] }).keys || []).map(cleanKey), chonChung);
+  writeJson(F.keys, { version: 1, keys: rieng.sort((a, b) => (a.nhom + a.key).localeCompare(b.nhom + b.key, 'vi')) });
+}
+// key vừa được một bước PASS tìm thấy (daChay: key lúc bắt đầu chạy) thì tính là đã xác nhận
+function xacNhanQuaBuoc(ten, daChay) {
+  const d = load(), luc = new Date().toISOString();
+  const moi = d.keys.filter(k => ten.has(k.key) && k.kho !== 'chung' && !k.xacNhan && daChay.some(x => x.key === k.key && KC.cungCho(x, k)));
+  moi.forEach(k => { k.xacNhan = luc; }); if (moi.length) saveKeys(d.keys);
+}
 const saveCases = cases => writeJson(F.cases, { version: 1, cases });
 const saveVars = (values, caiDat) => writeJson(F.vars, { version: 1, values, caiDat });
 const saveKhe = khe => writeJson(F.khe, khe);   // phần tử màn bán hàng nào dùng key nào (core/ui-from-api.js)
@@ -223,13 +241,15 @@ function gopKey(d, g) {
 // rà soát kho: key chọn mục cố định nên gộp, key trỏ cùng chỗ, key không có tên mà không ai dùng
 function raSoat(d) {
   const u = usage(d.cases, d.keys), out = [], nhom = {}, da = new Set();
-  d.keys.forEach(k => { const l = k.tim[0]; if (l && l.by === 'role' && l.value === 'option' && l.name && !bienCua(k)) (nhom[k.nhom + '|' + (k.trong || '')] = nhom[k.nhom + '|' + (k.trong || '')] || []).push(k); });
+  d.keys.forEach(k => { const l = k.tim[0]; if (l && !KC.laChung(k) && l.by === 'role' && l.value === 'option' && l.name && !bienCua(k)) (nhom[k.nhom + '|' + (k.trong || '')] = nhom[k.nhom + '|' + (k.trong || '')] || []).push(k); });
   Object.values(nhom).forEach(ks => { ks.forEach(k => da.add(k.key)); out.push({ id: 'gop:' + ks[0].key, viec: 'gop', keys: ks.map(k => k.key), loai: 'chon', css: '[role=option]', ten: Object.fromEntries(ks.map(k => [k.key, k.tim[0].name])), lyDo: ks.length > 1 ? 'Cùng là lựa chọn trong danh sách, gộp thành 1 key chọn theo tên' : 'Chỉ chọn được 1 mục, đổi thành key chọn theo tên' }); });
   d.keys.forEach(k => {
     if (da.has(k.key)) return;
-    if (!u[k.key] && /^(svg|path|div|span|input|img|i|li|ul|a|p|button|label)$/i.test(k.moTa)) { da.add(k.key); return out.push({ id: 'xoa:' + k.key, viec: 'xoa', keys: [k.key], lyDo: 'Phần tử không có tên, chưa kịch bản nào dùng' }); }
+    if (!u[k.key] && !KC.laChung(k) && /^(svg|path|div|span|input|img|i|li|ul|a|p|button|label)$/i.test(k.moTa)) { da.add(k.key); return out.push({ id: 'xoa:' + k.key, viec: 'xoa', keys: [k.key], lyDo: 'Phần tử không có tên, chưa kịch bản nào dùng' }); }
     const same = sameElement(k, d.keys, k.key).filter(x => !da.has(x.key)); if (!same.length) return;
-    const all = [k, ...same].sort((a, b) => (a.capNhat < b.capNhat ? -1 : 1)); all.forEach(x => da.add(x.key)); out.push({ id: 'trung:' + all[0].key, viec: 'trung', keys: all.map(x => x.key), lyDo: `Cùng một phần tử, giữ "${all[0].key}" và chuyển kịch bản sang key này` });
+    const xep = [k, ...same].sort((a, b) => KC.laChung(b) - KC.laChung(a) || (a.capNhat < b.capNhat ? -1 : 1)); xep.forEach(x => da.add(x.key));
+    const all = xep.filter((x, i) => !i || !KC.laChung(x)); if (all.length < 2) return;   // key chung không bao giờ bị bỏ khi dọn
+    out.push({ id: 'trung:' + all[0].key, viec: 'trung', keys: all.map(x => x.key), lyDo: `Cùng một phần tử, giữ "${all[0].key}" và chuyển kịch bản sang key này` });
   });
   return out;
 }
@@ -248,7 +268,8 @@ function timTheoTen(loai, css, bien) {
   return (css ? [{ by: 'css', value: `${css}:has(:text-is("${v}"))` }, { by: 'css', value: `${css}:has-text("${v}")` }] : []).concat([{ by: 'text', value: v, exact: true }, { by: 'text', value: v }]);
 }
 const bienCua = k => { for (const l of (k && k.tim) || []) { const m = (l.value + ' ' + (l.name || '')).match(/\{\{\s*([\w.\-]+)\s*\}\}/); if (m) return m[1]; } return ''; };   // biến trong cách tìm của key
-const sameElementMsg = list => 'Phần tử này đã có key ' + list.slice(0, 3).map(x => `"${x.key}" (màn hình ${x.nhom})`).join(', ') + '. Nên dùng lại key đó, chỉ lưu thêm khi thật sự cần key riêng.';
+const sameElementMsg = list => 'Phần tử này đã có key '
+  + list.slice(0, 3).map(x => `"${x.key}" (màn hình ${x.nhom}${KC.laChung(x) ? ', kho chung' : ''})`).join(', ') + '. Nên dùng lại key đó, chỉ lưu thêm khi thật sự cần key riêng.';
 
 // đặt tên key gợi ý từ phần tử vừa bấm trên web: màn_hình.loại_tên, không trùng key đang có
 const slug = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
@@ -268,9 +289,9 @@ function suggestKey(d, keys) {
 // gộp bộ test nhập từ file: trùng tên thì ghi đè (replace=true) hoặc giữ bản đang có
 function merge(data, pack, replace) {
   const res = { keysAdd: 0, keysUpd: 0, casesAdd: 0, casesUpd: 0, varsAdd: 0, errors: [] };
-  (pack.keys || []).map(cleanKey).forEach(k => {
+  (pack.keys || []).map(k => cleanKey(KC.boNhan(k))).forEach(k => {   // dấu xác nhận của máy khác không tính
     const i = data.keys.findIndex(x => x.key === k.key);
-    if (i < 0) { data.keys.push(k); res.keysAdd++; } else if (replace) { data.keys[i] = k; res.keysUpd++; }
+    if (i < 0) { data.keys.push(k); res.keysAdd++; } else if (replace) { data.keys[i] = KC.giuNhan(data.keys[i], k); res.keysUpd++; }
   });
   (pack.cases || []).map(cleanCase).forEach(c => {
     const i = data.cases.findIndex(x => x.id === c.id);
@@ -290,7 +311,8 @@ function exportPack(data, ids) {
   const keyNames = new Set(); outCases.forEach(c => c.buoc.forEach(s => { if (s.key) keyNames.add(s.key); }));
   let added = true; while (added) { added = false; data.keys.forEach(k => { if (keyNames.has(k.key) && k.trong && !keyNames.has(k.trong)) { keyNames.add(k.trong); added = true; } }); }
   const bien = Object.fromEntries(Object.entries(data.vars).filter(([k]) => !isSecretName(k)));
-  return { loai: 'easypos-uitest', version: 1, xuatLuc: new Date().toISOString(), bien, keys: ids && ids.length ? data.keys.filter(k => keyNames.has(k.key)) : data.keys, cases: outCases };
+  return { loai: 'easypos-uitest', version: 1, xuatLuc: new Date().toISOString(), bien, 
+    keys: (ids && ids.length ? data.keys.filter(k => keyNames.has(k.key)) : data.keys).map(KC.boNhan), cases: outCases };
 }
 
-module.exports = { DIR, F, BY, BY_IDS, ROLES, ACTIONS, ACTION, load, saveKeys, saveCases, saveVars, saveSecrets, saveKhe, cleanKey, cleanCase, cleanStep, cleanLocator, keyError, caseErrors, usage, renameKey, sameElement, sameElementMsg, sameName, sameNameMsg, gopKey, raSoat, donKho, THEO_TEN, timTheoTen, bienCua, suggestKey, merge, exportPack, isSecretName, KEY_RE };
+module.exports = { DIR, F, BY, BY_IDS, ROLES, ACTIONS, ACTION, load, saveKeys, xacNhanQuaBuoc, saveCases, saveVars, saveSecrets, saveKhe, cleanKey, cleanCase, cleanStep, cleanLocator, keyError, caseErrors, usage, renameKey, sameElement, sameElementMsg, sameName, sameNameMsg, gopKey, raSoat, donKho, THEO_TEN, timTheoTen, bienCua, suggestKey, merge, exportPack, isSecretName, KEY_RE };

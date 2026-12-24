@@ -27,10 +27,11 @@
     ukPick: 'Đang tải trạng thái trình duyệt...', ukList: 'Đang tải Kho Key...', ucList: 'Đang tải danh sách kịch bản...', ucEdit: 'Đang tải kịch bản...',
     uvBox: 'Đang tải biến...', urList: 'Đang tải danh sách kịch bản...', urRows: 'Đang tải kết quả...', urHist: 'Đang tải kết quả phiên này...',
   };
-  const CHINH = ['ukList', 'ucList', 'uvBox', 'urList'], NUT = ['ukAdd', 'ucAdd', 'ucSinh', 'ucImport'];
+  const CHINH = ['ukList', 'ucList', 'uvBox', 'urList'], NUT = ['ukAdd', 'ukXacNhan', 'ucAdd', 'ucSinh', 'ucImport'];
   const khoaNut = on => NUT.map($).concat(...document.querySelectorAll('[data-ursel]')).forEach(b => { b.disabled = on; });
   function veVung(msg) {   // msg trống: đang tải; có msg: tải lỗi
-    const fix = /^File /.test(msg) ? 'Sửa file đó trong thư mục ui-test rồi bấm Thử lại.' : 'Kiểm tra cửa sổ chay_test.bat còn mở rồi bấm Thử lại.';
+    const fix = /^File key-chung/.test(msg) ? 'Sửa file đó hoặc lấy lại bản đúng từ git, rồi bấm Thử lại.'
+      : /^File /.test(msg) ? 'Sửa file đó trong thư mục ui-test rồi bấm Thử lại.' : 'Kiểm tra cửa sổ chay_test.bat còn mở rồi bấm Thử lại.';
     const loi = errorBox({ title: 'Không tải được dữ liệu Test UI.', msg, fix, retry: 'ui' });
     Object.entries(VUNG).forEach(([id, chu]) => { $(id).innerHTML = !msg ? loading(chu) : CHINH.includes(id) ? loi : notLoaded(); }); khoaNut(true);
   }
@@ -66,13 +67,20 @@
     if (o) $('ukClose').onclick = async e => { await post('picker/close', {}, e.currentTarget); U.picker.open = false; renderPick(); };
   }
   const VIEC = { gop: 'Gộp thành 1 key', trung: 'Bỏ key trùng', xoa: 'Xoá' };
+  // key riêng trùng tên với key chung vừa pull về nhưng cách tìm khác: tool đang dùng bản chung, hỏi người dùng giữ bản nào
+  const haiBanHtml = () => U.haiBan.map(p => { const s = U.keys.find(k => k.key === p.key), nut = (ban, label) => btn({ label, size: 'sm', attrs: { 'data-ban': ban, 'data-key': p.key } });
+    return `<div class="uit-soat">${alert('warn', `<b>Key <code>${esc(p.key)}</code> có 2 bản khác nhau.</b> Tool đang dùng bản ở kho chung.
+      <div class="u-sm">Kho chung: ${esc(locText(s.tim[0]))}</div><div class="u-sm">Máy này: ${esc(locText(p.tim[0]))}</div>
+      <div class="alert__acts">${nut('chung', 'Dùng bản kho chung')}${nut('rieng', 'Dùng bản của máy này')}</div>`, 'alert')}</div>`; }).join('');
   function renderSoat() {
-    const r = U.raSoat, el = $('ukSoat'); if (!r.length) { el.innerHTML = ''; return; }
-    el.innerHTML = `<div class="uit-soat">${alert('warn', `<b>Có ${r.length} chỗ nên dọn trong Kho Key.</b> Kịch bản đang dùng key cũ được chuyển theo, không bị hỏng.
+    const r = U.raSoat, el = $('ukSoat'); el.innerHTML = haiBanHtml(); if (!r.length) return;
+    el.innerHTML += `<div class="uit-soat">${alert('warn', `<b>Có ${r.length} chỗ nên dọn trong Kho Key.</b> Kịch bản đang dùng key cũ được chuyển theo, không bị hỏng.
       ${r.map(x => `<label class="check u-sm"><input type="checkbox" value="${esc(x.id)}" ${x.viec === 'xoa' ? '' : 'checked'}> <span class="u-wrap"><b>${VIEC[x.viec]}:</b> <code>${x.keys.map(esc).join('</code>, <code>')}</code><br><span class="u-xs">${esc(x.lyDo)}</span></span></label>`).join('')}
       <div>${btn({ label: 'Dọn các mục đã tick', icon: 'check', size: 'sm', variant: 'primary', attrs: { 'data-soat': 1 } })}</div>`, 'alert')}</div>`;
   }
   $('ukSoat').addEventListener('click', async e => {
+    const c = e.target.closest('[data-ban]');
+    if (c) { if (await post('key/chon-ban', { key: c.dataset.key, ban: c.dataset.ban }, c)) { await load(); toast('Đã chọn bản dùng cho key ' + c.dataset.key + '.', 'success'); } return; }
     const b = e.target.closest('[data-soat]'); if (!b) return; const ids = [...document.querySelectorAll('#ukSoat input:checked')].map(x => x.value);
     const r = await post('key/ra-soat', { ids }, b); if (!r) return; if (E && !E.dirty) E = null; await load(); toast(`Đã dọn ${r.n} chỗ trong Kho Key.`, 'success');
   });
@@ -82,27 +90,93 @@
     const g = $('ukGroup').value, groups = [...new Set(U.keys.map(k => k.nhom))].sort((a, b) => a.localeCompare(b, 'vi'));
     $('ukGroup').innerHTML = opt('', 'Mọi màn hình', g) + groups.map(x => opt(x, x, g)).join('');
     locKey.sync();
-    const q = $('ukSearch').value.trim().toLowerCase(), un = $('ukUnused').checked;
-    const list = U.keys.filter(k => (!g || k.nhom === g) && (!un || !U.usage[k.key]) && (!q || (k.key + ' ' + k.moTa + ' ' + k.nhom + ' ' + k.tim.map(l => l.value + ' ' + (l.name || '')).join(' ')).toLowerCase().includes(q)));
+    const q = $('ukSearch').value.trim().toLowerCase(), un = $('ukUnused').checked, kho = $('ukKho').value;
+    const list = U.keys.filter(k => (!g || k.nhom === g) && (!kho || (k.kho === 'rieng') === (kho === 'rieng'))
+      && (!un || !U.usage[k.key]) && (!q || (k.key + ' ' + k.moTa + ' ' + k.nhom + ' ' + k.tim.map(l => l.value + ' ' + (l.name || '')).join(' ')).toLowerCase().includes(q)));
     if (!U.keys.length) { $('ukList').innerHTML = empty('Kho đang trống. Mở web ở trên để bắt phần tử, bấm Thêm key, hoặc nạp bộ mẫu.', 'target', sampleBtn()); return; }
     let html = '';
     groups.forEach(gr => { const ks = list.filter(k => k.nhom === gr); if (!ks.length) return;
       html += `<div class="uit-group">${esc(gr)} · ${ks.length}</div>` + ks.map(k => { const u = U.usage[k.key] || [], ids = [...new Set(u.map(x => x.id || 'key ' + x.key))];
         return `<div class="table__row" role="row"><div><div class="uit-key">${esc(k.key)}</div><div class="u-xs u-muted u-wrap">${esc(k.moTa)}</div></div>
           <div class="u-sm u-wrap">${esc(locText(k.tim[0]))}${k.tim.length > 1 ? ` <span class="u-muted u-xs">+${k.tim.length - 1} dự phòng</span>` : ''}${k.trong ? `<div class="u-xs u-muted">trong ${esc(k.trong)}</div>` : ''}</div>
+          <div>${nhanKey(k)}</div>
           <div class="u-xs u-muted" title="${esc(ids.join(', '))}">${ids.length ? 'Dùng ở ' + ids.length + ' nơi' : 'Chưa dùng'}</div>
-          <div class="row row--end">${['test|target|Thử key trên trang đang mở', 'edit|edit|Sửa', 'del|trash|Xoá'].map(x => { const [a, ic, t] = x.split('|'); return btn({ icon: ic, tip: t, size: 'sm', variant: 'ghost', attrs: { 'data-act': a, 'data-key': k.key } }); }).join('')}</div></div>`; }).join(''); });
-    $('ukList').innerHTML = table({ cls: 'uit-keys table--flush', head: ['Key', 'Cách tìm', 'Đang dùng', ''], rows: html, none: noMatch('Không có key khớp bộ lọc.', 'ukSearch') });
+          <div class="row row--end">${['test|target|Thử key trên trang đang mở', 'edit|edit|Sửa',
+            k.kho === 'sua' ? 'del|x|Bỏ bản đang sửa, về lại bản kho chung' : 'del|trash|Xoá'].map(x => { const [a, ic, t] = x.split('|'); return btn({ icon: ic, tip: t, size: 'sm', variant: 'ghost', attrs: { 'data-act': a, 'data-key': k.key } }); }).join('')}</div></div>`; }).join(''); });
+    $('ukList').innerHTML = table({ cls: 'uit-keys table--flush', head: ['Key', 'Cách tìm', 'Trạng thái', 'Đang dùng', ''], rows: html, none: noMatch('Không có key khớp bộ lọc.', 'ukSearch') });
   }
-  const locKey = filterBar('ukSearch', { active: () => !!$('ukGroup').value || $('ukUnused').checked, reset: () => { $('ukGroup').value = ''; $('ukUnused').checked = false; }, render: renderKeys });
-  ['ukSearch', 'ukGroup', 'ukUnused'].forEach(id => $(id).addEventListener('input', renderKeys));
+  const locKey = filterBar('ukSearch', { active: () => !!$('ukGroup').value || !!$('ukKho').value || $('ukUnused').checked,
+    reset: () => { $('ukGroup').value = $('ukKho').value = ''; $('ukUnused').checked = false; }, render: renderKeys });
+  ['ukSearch', 'ukGroup', 'ukKho', 'ukUnused'].forEach(id => $(id).addEventListener('input', renderKeys));
   $('ukAdd').onclick = () => keyForm({});
   $('ukList').addEventListener('click', async e => {
     const b = e.target.closest('[data-act]'); if (!b) return; const k = U.keys.find(x => x.key === b.dataset.key);
     if (b.dataset.act === 'edit') return keyForm(k, k.key);
     if (b.dataset.act === 'test') { const r = await post('key/test', { key: k }, b); if (r) toast(r.found ? `Tìm thấy "${k.key}" (đang viền xanh trên web). ${r.warn}` : r.warn, r.found ? 'success' : 'error', 9000); return; }
-    if (await confirmModal({ title: 'Xoá key ' + k.key + '?', body: 'Key sẽ bị xoá khỏi kho.', okLabel: 'Xoá key', danger: true }) && await post('key/delete', { key: k.key })) { toast('Đã xoá key.', 'success'); load(); }
+    const hoi = {
+      rieng: { title: 'Xoá key ' + k.key + '?', body: 'Key sẽ bị xoá khỏi kho.', okLabel: 'Xoá key' },
+      chung: { title: 'Xoá key chung ' + k.key + '?', body: 'Sau khi bạn commit và push, người khác pull về cũng mất key này.', okLabel: 'Xoá key chung' },
+      sua: { title: 'Bỏ bản đang sửa của ' + k.key + '?', body: 'Phần bạn sửa trên máy này sẽ mất, tool dùng lại bản ở kho chung.', okLabel: 'Bỏ bản đang sửa' },
+    }[k.kho];
+    if (await confirmModal(Object.assign({ danger: true }, hoi)) && await post('key/delete', { key: k.key })) { toast(k.kho === 'sua' ? 'Đã về lại bản kho chung.' : 'Đã xoá key.', 'success'); load(); }
   });
+  function nhanKey(k) {
+    if (k.kho === 'chung') return badge('info', 'Chung', 'Đã có trong key-chung/keys.json');
+    if (k.kho === 'sua') return badge('warn', 'Chung, đang sửa', 'Chỉ máy này dùng bản đang sửa. Xác nhận rồi đưa lại vào kho chung để người khác nhận được');
+    if (/^Trùng/.test(k.chan)) return badge('warn', 'Riêng, bị trùng', k.chan);
+    return k.xacNhan ? badge('pass', 'Riêng, đã xác nhận', 'Xác nhận lúc ' + new Date(k.xacNhan).toLocaleString('vi-VN')) : badge('idle', 'Riêng, chưa xác nhận');
+  }
+
+  /* ---------------- Xác nhận key và đưa vào kho chung ---------------- */
+  const KQ = { dat: ['pass', 'Đạt'], trung: ['warn', 'Trùng'], nhieu: ['warn', 'Khớp nhiều chỗ'], duPhong: ['warn', 'Cách 1 hỏng'], khong: ['idle', 'Không thấy ở màn này'] };
+  const nenTick = () => new Set(U.keys.filter(k => !k.chan && !['nhieu', 'duPhong'].includes(((XN.kq || {})[k.key] || {}).tt)).map(k => k.key));
+  const LENH_GIT = file => `git add ${file}\ngit commit -m "Them key vao kho chung"\ngit push`;
+  let XN = null;   // bảng đang mở: { d: drawer, kq: kết quả lần kiểm tra gần nhất, url, loi, chon: key đang tick, xong: kết quả vừa đưa vào kho chung }
+  function openXacNhan() {
+    const x = XN = { d: null, kq: null, url: '', loi: '', chon: new Set(), xong: null }; x.chon = nenTick();
+    x.d = drawer({ title: 'Xác nhận key', sub: 'Key hoạt động và không trùng thì đưa được vào kho chung.', onClose: () => { if (XN === x) XN = null; } }); drawXacNhan();
+    x.d.el.addEventListener('change', e => {
+      const ten = e.target.dataset.xn; if (!ten) return; x.chon[e.target.checked ? 'add' : 'delete'](ten); drawXacNhan();
+      [...x.d.el.querySelectorAll('[data-xn]')].find(c => c.dataset.xn === ten).focus();   // vẽ lại xong vẫn đứng ở ô vừa tick
+    });
+    x.d.el.addEventListener('click', e => { const b = e.target.closest('[data-act], [data-retry=xn]'); if (b) (b.dataset.act === 'dua' ? duaChung : kiemTraKey)(b); });
+  }
+  const thuTu = k => { const i = Object.keys(KQ).indexOf(((XN.kq || {})[k.key] || {}).tt); return i < 0 ? 9 : i; };
+  const dongXn = (k, tick) => { const r = (XN.kq || {})[k.key];
+    return `<label class="uit-xn"><input type="checkbox" data-xn="${esc(k.key)}" ${attrs({ disabled: !tick || !!k.chan, checked: tick && XN.chon.has(k.key), hidden: !tick })}>
+      <span class="u-grow u-wrap"><span class="uit-key">${esc(k.key)}</span> <span class="u-xs u-muted">${esc(k.nhom)}${k.moTa ? ' · ' + esc(k.moTa) : ''}</span>
+        ${tick && k.chan ? `<br><span class="u-xs">Chưa đưa vào được: ${esc(k.chan)}</span>` : ''}
+        ${r && r.note && r.tt !== 'khong' && !(tick && r.tt === 'trung') ? `<br><span class="u-xs u-muted">${esc(r.note)}</span>` : ''}</span>
+      ${r ? badge(...KQ[r.tt]) : ''}${tick ? nhanKey(k) : ''}</label>`; };
+  function drawXacNhan(dang) {
+    const mo = U.picker.open, xep = ds => ds.slice().sort((a, b) => thuTu(a) - thuTu(b) || !!a.chan - !!b.chan), rieng = xep(U.keys.filter(k => k.kho !== 'chung')), chung = xep(U.keys.filter(k => k.kho === 'chung'));
+    XN.chon = new Set([...XN.chon].filter(x => rieng.some(k => k.key === x && !k.chan)));
+    const dem = XN.kq && Object.entries(KQ).map(([id, [, chu]]) => [chu, Object.values(XN.kq).filter(r => r.tt === id).length]).filter(x => x[1]).map(([chu, n]) => `${chu}: ${n}`).join(' · ');
+    const xong = XN.xong ? `${alert('info', `<b>Đã đưa ${XN.xong.n} key vào kho chung.</b> Chạy 3 lệnh dưới ở thư mục tool để người khác pull về là có key.`, 'check')}${code(LENH_GIT(XN.xong.file), 'Lệnh git')}` : '';
+    const ds = dang ? loading(`Đang thử ${U.keys.length} key trên màn đang mở...`)
+      : `${XN.loi ? errorBox({ title: 'Chưa kiểm tra được.', msg: XN.loi, retry: 'xn' }) : ''}
+        ${rieng.length ? `<div class="uit-box">${rieng.map(k => dongXn(k, true)).join('')}</div>` : empty('Không có key riêng nào cần xác nhận. Bắt thêm key ở trang Kho Key rồi quay lại đây.', 'target')}
+        ${XN.kq && chung.length ? `<h3 class="field__label uit-sub">Key đã ở kho chung</h3><div class="uit-box">${chung.map(k => dongXn(k, false)).join('')}</div>` : ''}`;
+    XN.d.set(`<div class="uit-vars">${xong}
+      <p class="u-sm u-muted">Mở web, vào đúng màn hình rồi bấm Kiểm tra. Mỗi màn kiểm tra một lần. Thông báo hiện rồi tắt nhanh thì chạy một kịch bản có dùng key đó, bước PASS là key được xác nhận.</p>
+      <div class="row row--wrap">${btn({ label: 'Kiểm tra key trên màn này', icon: 'target', disabled: !mo || !!dang, disabledReason: mo ? '' : 'Chưa mở web', attrs: { 'data-act': 'thu' } })}
+        <span class="u-sm u-muted u-wrap">${mo ? 'Web đang mở: ' + esc(XN.url || U.picker.url) : 'Chưa mở web. Đóng bảng này rồi bấm "Mở web để bắt phần tử".'}</span></div>
+      ${dem && !dang ? `<div class="u-sm" role="status"><b>Kết quả:</b> ${esc(dem)}</div>` : ''}${ds}
+      <div class="uit-foot row row--end">${btn({ label: `Đưa ${XN.chon.size} key vào kho chung`, icon: 'upload', variant: 'primary',
+        disabled: !XN.chon.size || !!dang, disabledReason: 'Tick key đã xác nhận trước', attrs: { 'data-act': 'dua' } })}</div></div>`);
+  }
+  async function kiemTraKey() {
+    const x = XN; x.xong = null; x.loi = ''; drawXacNhan(true);
+    const r = await call('/api/ui/key/kiem-tra', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); await load(); if (XN !== x) return;
+    if (r.error) x.loi = r.error;
+    else { x.kq = r.kq; x.url = r.url; x.chon = nenTick(); }
+    drawXacNhan();
+  }
+  async function duaChung(el) {
+    const x = XN, r = await post('key/dua-chung', { keys: [...x.chon] }, el); if (!r) return; await load(); if (XN !== x) return;
+    x.xong = r; x.chon = new Set(); drawXacNhan(); toast(`Đã đưa ${r.n} key vào kho chung.`, 'success');
+  }
+  $('ukXacNhan').onclick = openXacNhan;
 
   let KF = null;   // form key đang mở: { d: drawer, k, old, sug, then }
   function keyForm(k, old, sug = [], then) {

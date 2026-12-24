@@ -39,6 +39,8 @@ async function start(ids, opts, label, demoUrl, emit) {
     if (ev.t === 'ui-step' && c) { if (ev.s.no === '1' && ev.s.status === 'running') c.steps = []; const i = c.steps.findIndex(x => x.no === ev.s.no); if (i < 0) c.steps.push(ev.s); else c.steps[i] = ev.s; }   // chạy lại (retry): bỏ bước của lần trước
     emit(ev.t === 'ui-case' ? { t: 'ui-case', c: Object.assign({}, c, { steps: undefined }) } : ev);
   } }).then(run => {
+    const dat = new Set(run.cases.flatMap(c => c.steps).filter(s => s.status === 'pass' && s.keyDat).map(s => s.key));
+    try { S.xacNhanQuaBuoc(dat, data.keys); } catch (e) { emit({ t: 'ui-log', msg: 'Không ghi được dấu xác nhận key: ' + e.message }); }
     let loi = null;   // case FAIL tự ghi ra file, không đợi bấm Lưu; ghi lỗi (ổ đầy, file đang mở) thì vẫn giữ kết quả
     if (opts.luuLoi) try { const f = R.saveErrors(run, j.label); if (f) loi = { n: f.n, html: '/reports/loi-ui/' + encodeURIComponent(f.ten) + '/loi.html' }; } catch (e) { emit({ t: 'ui-loi', error: e.message }); }
     run.id = j.id; runs.set(String(j.id), { run, label: j.label, saved: null, loi });
