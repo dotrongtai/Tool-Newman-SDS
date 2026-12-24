@@ -23,6 +23,13 @@ const get = u => fetch(base + '/api/ui/' + u).then(r => r.json());
 const post = (u, b, h) => fetch(base + '/api/ui/' + u, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, h), body: JSON.stringify(b || {}) }).then(async r => Object.assign(await r.json(), { http: r.status }));
 async function finish() { for (let i = 0; i < 300; i++) { const s = await get('state'); if (s.job && s.job.status !== 'running') return s; await new Promise(r => setTimeout(r, 200)); } throw new Error('Chạy quá lâu'); }
 const step = (hd, key = '', gt = '') => ({ hd, key, gt });
+// trang thử cho nhóm Mạng: nút gọi API 3 lần (URL có token), nút gọi 1 lần ghi kết quả, toast hiện lần lượt 2 lần
+const MANG = `<button id=r onclick="for(let i=0;i<3;i++)fetch('/api/x?token=abc123')">Gọi</button>
+  <button id=o onclick="fetch('/api/x').then(()=>this.textContent='ok',()=>this.textContent='loi')">Mạng</button><button id=to onclick="toast()">Toast</button>
+  <script>function toast(){[0,500].forEach(t=>setTimeout(()=>{const d=document.createElement('p');d.className='toast';d.textContent='TB';document.body.append(d);setTimeout(()=>d.remove(),300)},t))}</script>`;
+const MANG_KEYS = ['r', 'o', 'to', 'toast'];
+const MANG_STEPS = [step('dem_request', '', 'x = GET /api/x'), step('bam', 'r'), step('kt_so_request', '', 'x = 3 ; 1'), step('dem_request', '', 'x = /api/x'), step('kt_so_request', '', 'x = 0 ; 0,5'),
+  step('bam', 'to'), step('kt_so_lan_hien', 'toast', '2 ; 1,5'), step('ngat_mang'), step('bam', 'o'), step('kt_chu_bang', 'o', 'loi'), step('bat_mang'), step('bam', 'o'), step('kt_chu_bang', 'o', 'ok')];
 
 before(async () => {
   srv = spawn(process.execPath, ['server.js', '--no-open'], { cwd: RUN, env });
@@ -169,18 +176,38 @@ test('mật khẩu không lộ: state, bộ test xuất ra, báo cáo', async ()
 
 test('mọi hành động còn lại chạy đúng trên trang thử', async () => {
   const http = require('http'), file = path.join(tmp, 'a.txt'); fs.writeFileSync(file, 'x');
-  const web = http.createServer((q, r) => { r.setHeader('Content-Type', 'text/html; charset=utf-8'); r.end(q.url === '/2' ? '<title>Trang hai</title><p>Tab mới</p>' : `<title>Trang một</title>
+  const web = http.createServer((q, r) => { if (q.url.startsWith('/api/')) return r.end('{"status":true}'); r.setHeader('Content-Type', 'text/html; charset=utf-8'); r.end(q.url === '/2' ? '<title>Trang hai</title><p>Tab mới</p>' : `<title>Trang một</title>
     <select id=s><option value=1>Một</option><option value=2>Hai</option></select><input type=checkbox id=c><input type=file id=f onchange="document.title='File '+this.files[0].name">
     <button id=d ondblclick="this.className='dup xong'" oncontextmenu="this.title='phai';return false" onmouseover="this.dataset.re=1">Nút</button><a id=t href="/2" target=_blank>Mở tab</a>
-    <button id=h onclick="this.textContent=confirm('ok?')?'co':'khong'">Hỏi</button><div id=an>Đang tải</div><b id=tien>30.000 đ</b><i id=cuoi style="display:block;margin-top:3000px">Cuối</i><script>setTimeout(()=>an.remove(),600)</script>`); });
+    <button id=h onclick="this.textContent=confirm('ok?')?'co':'khong'">Hỏi</button><div id=an>Đang tải</div><b id=tien>30.000 đ</b><i id=cuoi style="display:block;margin-top:3000px">Cuối</i><script>setTimeout(()=>an.remove(),600)</script>${MANG}`); });
   await new Promise(r => web.listen(0, '127.0.0.1', r)); const u = 'http://127.0.0.1:' + web.address().port;
-  const keys = ['s', 'c', 'f', 'd', 't', 'h', 'an', 'cuoi', 'tien'].map(k => S.cleanKey({ key: k, tim: [{ by: 'css', value: '#' + k }] })), vars = { baseUrl: u };
+  const keys = ['s', 'c', 'f', 'd', 't', 'h', 'an', 'cuoi', 'tien'].concat(MANG_KEYS).map(k => S.cleanKey({ key: k, tim: [{ by: 'css', value: k === 'toast' ? '.toast' : '#' + k }] })), vars = { baseUrl: u };
   const b = [step('mo_trang', '', '/'), step('cho_het_chu', '', 'Đang tải'), step('cho_an', 'an', '5'), step('bam_neu_co', 'an', '0,3'), step('kt_trang_khong_chu', '', 'Đang tải'), step('kt_so_tien', 'tien', '30000'), step('chon', 's', 'Hai'), step('kt_gia_tri', 's', '2'), step('kt_tat', 'c'), step('tick', 'c'), step('kt_bat', 'c'), step('bo_tick', 'c'), step('kt_tat', 'c'), step('bam_dup', 'd'), step('kt_thuoc_tinh', 'd', 'class=xong'),
     step('bam_phai', 'd'), step('kt_thuoc_tinh', 'd', 'title=phai'), step('re_chuot', 'd'), step('kt_thuoc_tinh', 'd', 'data-re=1'), step('bam', 'h'), step('kt_chu_bang', 'h', 'co'), step('hop_thoai', '', 'huy'), step('bam', 'h'), step('kt_chu_bang', 'h', 'khong'), step('kt_bam_duoc', 'h'), step('tai_file', 'f', file), step('kt_tieu_de', '', 'File a.txt'),
-    step('cuon_toi', 'cuoi'), step('chup_anh', 'cuoi'), step('cho', '', '0,2'), step('bam', 't'), step('chuyen_tab'), step('kt_tieu_de', '', 'Trang hai'), step('chuyen_tab', '', '1'), step('kt_tieu_de', '', 'File'), step('chuyen_tab', '', '2'), step('dong_tab'), step('tai_lai'), step('kt_tieu_de', '', 'Trang một'), step('mo_trang', '', '/2'), step('quay_lai'), step('kt_thay', 's'), step('kt_trang_co_chu', '', 'Mở tab'), step('kt_url', '', u)];
+    step('cuon_toi', 'cuoi'), step('chup_anh', 'cuoi'), step('cho', '', '0,2'), step('bam', 't'), step('chuyen_tab'), step('kt_tieu_de', '', 'Trang hai'), step('chuyen_tab', '', '1'), step('kt_tieu_de', '', 'File'), step('chuyen_tab', '', '2'), step('dong_tab'), step('tai_lai'), step('kt_tieu_de', '', 'Trang một'), step('mo_trang', '', '/2'), step('quay_lai'), step('kt_thay', 's'), step('kt_trang_co_chu', '', 'Mở tab'), step('kt_url', '', u), ...MANG_STEPS];
   try {
     const r = await E.run({ ids: ['X'], data: { keys, cases: [S.cleanCase({ id: 'X', ten: 'X', buoc: b })], vars, secrets: {} }, opts: { timeout: 3 } }); assert.equal(r.cases[0].status, 'pass', r.cases[0].err); assert.equal(r.cases[0].steps.length, b.length);
     const used = new Set(b.map(x => x.hd).concat(JSON.parse(fs.readFileSync(path.join(RUN, 'uitest', 'mau', 'bo-mau-demo.uitest.json'))).cases.flatMap(c => c.buoc.map(x => x.hd)))); assert.deepEqual(S.ACTIONS.map(a => a.id).filter(a => !used.has(a)), [], 'hành động chưa có test');
+  } finally { web.closeAllConnections(); web.close(); }
+});
+
+test('nhóm Mạng: đếm sai thì FAIL và che token, sai cú pháp báo rõ, quên bật mạng thì kịch bản sau vẫn có mạng', async () => {
+  const http = require('http'), web = http.createServer((q, r) => { if (q.url.startsWith('/api/')) return r.end('{"status":true}'); r.setHeader('Content-Type', 'text/html; charset=utf-8'); r.end(MANG); });
+  await new Promise(r => web.listen(0, '127.0.0.1', r)); const u = 'http://127.0.0.1:' + web.address().port;
+  const keys = MANG_KEYS.map(k => S.cleanKey({ key: k, tim: [{ by: 'css', value: k === 'toast' ? '.toast' : '#' + k }] }));
+  const kb = (id, buoc) => S.cleanCase({ id, ten: id, buoc: [step('mo_trang', '', u)].concat(buoc) });
+  const cases = [kb('DEM_SAI', [step('dem_request', '', 'x = /api/x'), step('bam', 'r'), step('kt_so_request', '', 'x = 1 ; 1')]),
+    kb('CHUA_DEM', [step('kt_so_request', '', 'y = 0')]), kb('CU_PHAP', [step('dem_request', '', 'chỉ có url')]),
+    kb('TOAST_SAI', [step('bam', 'to'), step('kt_so_lan_hien', 'toast', '1 ; 1,5')]),
+    kb('QUEN_BAT', [step('ngat_mang')]), kb('SAU_DO', [step('bam', 'o'), step('kt_chu_bang', 'o', 'ok')])];
+  try {
+    const r = await E.run({ ids: cases.map(c => c.id), data: { keys, cases, vars: {}, secrets: {} }, opts: { timeout: 3, keepSession: true } });
+    const c = id => r.cases.find(x => x.id === id);
+    assert.equal(c('DEM_SAI').status, 'fail'); assert.match(c('DEM_SAI').err, /thực tế: 3/); assert.match(c('DEM_SAI').err, /token=\*\*\*/); assert.doesNotMatch(JSON.stringify(c('DEM_SAI')), /abc123/);
+    assert.match(c('CHUA_DEM').err, /Chưa có bước "Bắt đầu đếm request" tên y/);
+    assert.match(c('CU_PHAP').err, /Viết theo dạng tên = phần URL/);
+    assert.equal(c('TOAST_SAI').status, 'fail'); assert.match(c('TOAST_SAI').err, /thực tế: 2 lần/);
+    assert.equal(c('QUEN_BAT').status, 'pass'); assert.equal(c('SAU_DO').status, 'pass', c('SAU_DO').err);
   } finally { web.closeAllConnections(); web.close(); }
 });
 
