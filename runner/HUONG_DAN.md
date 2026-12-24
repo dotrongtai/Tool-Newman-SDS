@@ -10,28 +10,37 @@
 
 **1. Mở tool** – Windows: bấm đúp `runner\chay_test.bat` · macOS/Linux: `./chay_test.sh`. Lần đầu tool tự cài thư viện (khoảng 1 phút), rồi mở **http://localhost:8765** (cổng bận thì 8766, 8767…). Giữ cửa sổ dòng lệnh mở trong lúc dùng (đóng = tắt tool).
 
+**Cập nhật tool** – khi có bản mới (chép file mới vào hoặc `git pull`), bấm nút **Cập nhật tool** ở cuối menu trái, không cần mở lại `chay_test.bat`. Nút đổi sang màu tím và có chấm báo khi có bản mới. Bản mới bị lỗi thì tool giữ bản đang chạy và báo lý do.
+
 **2. Import file** (menu trái → **Collections**) – kéo thả cả 2 file `.json` vào ô "Kéo thả file vào đây" hoặc bấm **Import collection**. Kiểm tra collection / environment đang chọn trên thanh trên cùng.
 
 **3. Điền biến** (menu → **Environments & Biến**) – tool tự liệt kê biến cần điền (tài khoản, mật khẩu, mã công ty…); biến bắt buộc có nhãn **cần nhập**. Bật **chỉ biến cần nhập** cho gọn; ô mật khẩu luôn ẩn, bấm hình con mắt để xem. Muốn nhớ mật khẩu cho lần sau thì tick **Ghi nhớ** (`runner/.secrets.json`, không bao giờ ghi vào file environment). Bấm **Lưu**.
 
-**4. (Tuỳ chọn) Folder chạy mặc định** (menu → **Collections**) – cho các folder phải chạy trước mọi lượt (đăng nhập, tạo dữ liệu dùng chung). Bật công tắc **Mặc định** ở các folder đó, xếp thứ tự bằng mũi tên, bấm **Lưu** (lưu riêng cho từng collection). Có danh sách thì bấm **Chạy mặc định** trên thanh trên cùng và đợi xong. Không chọn folder nào thì bỏ qua bước này – Run chạy thẳng với environment + biến đã nhập.
+**4. (Tuỳ chọn) Folder chuẩn bị** (menu → **Collections**) – cho các folder phải chạy trước mọi lượt (đăng nhập, tạo dữ liệu dùng chung). Bật công tắc **Folder chuẩn bị** ở các folder đó, xếp thứ tự bằng mũi tên, bấm **Lưu** (lưu riêng cho từng collection). Có danh sách thì bấm **Chạy folder chuẩn bị** trên thanh trên cùng và đợi xong. Không chọn folder nào thì bỏ qua bước này – bấm Chạy là chạy thẳng với environment + biến đã nhập.
 
-**5. Chạy test** (menu → **Chạy test**) – tick folder muốn chạy (nút nhanh: **Tất cả / Chưa chạy / Có FAIL / Bỏ chọn**), chọn chạy lần lượt hoặc song song, bấm **Run** trên thanh trên cùng. Muốn dừng giữa chừng thì bấm **Dừng**.
+**5. Chạy test** (menu → **Chạy test**) – tick folder muốn chạy (nút nhanh: **Tất cả / Chưa chạy / Có FAIL / Bỏ chọn**), chọn chạy lần lượt hoặc song song, bấm **Chạy** trên thanh trên cùng. Muốn dừng giữa chừng thì bấm **Dừng**.
+- **Kiểm tra trước khi chạy:** bấm **Chạy** thì tool tự kiểm tra biến, server và folder chuẩn bị trước, hoặc bấm **Kiểm tra** để xem mà chưa chạy. Mỗi dòng ghi **Đạt**, **Chú ý** hoặc **Chặn** kèm cách sửa. Riêng server không trả lời hoặc folder chuẩn bị FAIL thì bạn được chọn **Vẫn chạy**.
 
 **6. Xem kết quả** – ô đếm PASS / FAIL / BỎ QUA / THĂM DÒ và thanh tiến độ (bấm ô để lọc). Tab **Kết quả**: case FAIL nằm đầu; bấm vào case để mở panel bên phải: **Tổng quan** (mong muốn / thực tế), **Request / Response**, **Assertion**. Tab **Log trực tiếp**: từng request đang chạy.
+- **Nguyên nhân có thể:** folder chạy xong thì mỗi case FAIL có nhãn (kết nối, đăng nhập, thiếu dữ liệu, BE lỗi, kiểm DB…). Bấm nút nguyên nhân dưới thanh tiến độ để lọc, bấm vào case để xem cách kiểm tra. Tool đoán theo quy tắc nên có thể sai, hãy xem request / response trước khi báo lỗi.
 
-**7. Lưu và xem lại** – bấm **Lưu kết quả** để ghi báo cáo **HTML + Markdown** vào thư mục `ketqua` (báo cáo tự so với lần lưu trước: **MỚI FAIL / VẪN FAIL / ĐÃ HẾT LỖI**). **Lịch sử chạy** liệt kê các lượt đã chạy; **Báo cáo** mở lại file đã lưu; **Tổng quan** hiện số liệu lần chạy gần nhất và các bước còn thiếu.
+**7. Lưu và xem lại** – bấm **Lưu báo cáo** để ghi báo cáo **HTML + Markdown** vào thư mục `ketqua` (báo cáo tự so với lần lưu gần nhất **cùng collection, cùng environment** và có case trùng: **MỚI FAIL / VẪN FAIL / ĐÃ HẾT LỖI**; không có thì ghi "Chưa có lần lưu nào của các case này trên environment này để so"). **Kết quả phiên này** liệt kê các lượt đã chạy từ lúc mở tool; **Báo cáo đã lưu** mở lại file đã lưu; **Tổng quan** hiện số liệu lần chạy gần nhất và các bước còn thiếu.
 
 **Mẹo**
-- Đổi collection, environment hoặc danh sách folder mặc định thì bấm **Chạy mặc định** lại.
+- Đổi collection, environment hoặc danh sách folder chuẩn bị thì bấm **Chạy folder chuẩn bị** lại.
 - Nút nào đang mờ: rê chuột vào, chú thích cho biết còn thiếu gì.
+- Đang tìm hoặc đang lọc thì cạnh ô tìm có nút **Xoá lọc**: bấm một lần là xoá chữ tìm và bỏ mọi bộ lọc của danh sách đó.
 - **Tuỳ chọn chạy** (trang Chạy test, dưới danh sách folder) – giống Collection Runner của Postman và thêm:
   - **Giữ biến giữa các folder** (mặc định bật): folder sau dùng token / id do folder trước set, không cần gói vào 1 folder cha. Bật thì chạy lần lượt.
+  - **Tiếp tục từ lượt trước** (mặc định tắt): lượt mới dùng luôn token / id của lượt vừa xong, không quay về biến ban đầu. Chỉ giữ trong bộ nhớ: tắt tool hoặc chạy lại folder chuẩn bị là mất.
   - **Số vòng lặp**, **File dữ liệu** CSV / JSON (mỗi dòng 1 vòng, cột = biến `{{ten_cot}}`; file lưu ở `runner/du-lieu`, không commit).
   - **Nghỉ giữa request** (ms), **Chờ mỗi request tối đa** (giây), **Dừng ở lỗi đầu tiên**.
 - **Sửa kiểm tra (assertion) không cần biết code**: trang Chạy test → bấm vào case → tab **Sửa kiểm tra**. Bỏ tick để tắt một kiểm tra sai; thêm kiểm tra mới bằng cách chọn loại (Mã HTTP, Trường trong response, Nội dung response, Thời gian phản hồi, Header), chọn phép so sánh (=, ≠, chứa, >, <, có, rỗng…) và điền giá trị. Ô "Trường" gợi ý sẵn các trường của response lần chạy trước kèm giá trị. Phần sửa lưu ở `runner/sua-kiem-tra.json` trên máy (không commit), file collection giữ nguyên nên import lại từ Postman không mất. Chạy lại folder để áp dụng; báo cáo ghi kiểm tra đã tắt là "(đã tắt trên tool)", kiểm tra thêm có tiền tố `[Sửa]`. Chạy dòng lệnh cũng dùng phần sửa này.
 - Chạy bằng dòng lệnh: `cd runner` rồi `node run_folder.js --folder "BH_01"` (thêm `--lap 3`, `--du-lieu data.csv`, `--nghi 500`, `--cho 60`, `--dung-khi-loi`).
 - Giao diện co giãn theo cửa sổ và zoom; có dark mode theo máy; màn hẹp thì menu thu vào nút ☰.
+
+## Test UI Web theo Key
+Menu trái → **Kho Key** (bắt nút / ô trên web), **Kịch bản UI** (ghép bước), **Biến UI**, **Chạy UI**. Hướng dẫn từng bước: mục "Test UI Web theo Key" trong [README](../README.md). Báo cáo UI có tên `<thời gian>_UI_<tên>.html/.md`, bản mới nhất `latest-ui.html`. Case UI lỗi tự lưu ở `ketqua\loi-ui`, mở `tong-hop-loi.html` để xem tất cả.
 
 ## Báo cáo
 Mỗi case có bảng **Kết quả mong muốn** (lấy từ dòng "Kỳ vọng:" trong mô tả request, nếu không có thì lấy từ các kiểm tra) và **Kết quả hiện tại** (HTTP, mã lỗi, thông báo BE trả, id đơn, và lỗi ở bước kiểm GET/DB nếu có), kèm lý do FAIL. Bảng trực tiếp trên giao diện cũng có 2 cột này.
@@ -39,7 +48,7 @@ Mỗi case có bảng **Kết quả mong muốn** (lấy từ dòng "Kỳ vọng
 ## Kết quả (thư mục `Automation\ketqua`)
 | File | Dùng để |
 |---|---|
-| `<thời gian>_SETUP.html` | Báo cáo lượt chạy các folder mặc định |
+| `<thời gian>_SETUP.html` | Báo cáo lượt chạy các folder chuẩn bị |
 | `<thời gian>_<folder>.html` | Báo cáo chi tiết lượt chạy (lọc, tìm kiếm, request/response) |
 | `<thời gian>_<folder>__<mã folder>.html` | Báo cáo riêng từng folder (khi chạy nhiều folder) |
 | `<thời gian>_<folder>.md` | Bản Markdown: tổng quan, theo folder, chi tiết case FAIL (kèm request / response), request chậm, danh sách mọi case – **dán Jira / gửi Claude đọc** |
@@ -48,7 +57,7 @@ Mỗi case có bảng **Kết quả mong muốn** (lấy từ dòng "Kỳ vọng
 Mật khẩu, dbToken, token đăng nhập (Authorization, chuỗi `eyJ...`) đều được che trước khi ghi file.
 
 ## Nhờ Claude đọc kết quả
-Bấm **💾 Lưu kết quả**, rồi nhắn: **"đọc kết quả mới nhất"** (Claude đọc `ketqua\latest.md`). Claude lọc case FAIL, phân loại lỗi BE / lỗi dữ liệu test, đề xuất và tạo bug Jira khi bạn đồng ý.
+Bấm **Lưu báo cáo**, rồi nhắn: **"đọc kết quả mới nhất"** (Claude đọc `ketqua\latest.md`). Claude lọc case FAIL, phân loại lỗi BE / lỗi dữ liệu test, đề xuất và tạo bug Jira khi bạn đồng ý.
 
 ## Trạng thái case
 - **1 case = request tạo đơn + các bước `_GET` / `_DB` đi kèm.**
@@ -65,8 +74,14 @@ Bấm **💾 Lưu kết quả**, rồi nhắn: **"đọc kết quả mới nhấ
 node run_folder.js --folder "BH_19"
 node run_folder.js --folder "BH_19,BH_23"
 node run_folder.js --all
-node run_folder.js --folder "BH_19" --mac-dinh "SETUP_01,SP_SETUP"   # ghi đè folder chạy mặc định một lần; --no-setup để bỏ hẳn
+node run_folder.js --folder "BH_19" --mac-dinh "SETUP_01,SP_SETUP"   # thay danh sách folder chuẩn bị một lần; --no-setup để bỏ hẳn
 ```
+
+## Khi tool báo lỗi
+- **Khung đỏ "Không tải được dữ liệu":** xem cửa sổ `chay_test.bat` còn mở không, rồi bấm **Thử lại**.
+- **"Mất kết nối – mở lại chay_test.bat":** mở lại `chay_test.bat`. Trang đang mở tự tải lại dữ liệu và giữ phần bạn đang nhập. Kết quả chạy chưa lưu trước đó thì không còn.
+- **"File ... sai cú pháp JSON":** tool vẫn mở nhưng khoá nút Chạy. Với collection / environment thì import lại hoặc chọn file khác. Với `sua-kiem-tra.json` (kiểm tra bạn đã sửa) thì sửa file, hoặc xoá file nếu không cần nữa, rồi bấm **Thử lại**. Tool không ghi đè file này khi nó đang hỏng.
+- `config.json`, `.inputs.json` hỏng: tool cất bản hỏng vào `runner\backup` (đuôi `.hong`) rồi mới ghi bản mới.
 
 ## Đổi file collection / environment
 Chọn ở bước 1 (tool tự ghi `runner\config.json`). Đổi tài khoản / công ty / id dữ liệu: sửa ngay ở bước 2 (lưu riêng trong `runner\.inputs.json`, không sửa file environment chung).

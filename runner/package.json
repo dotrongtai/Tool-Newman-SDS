@@ -5,12 +5,23 @@
   "description": "Chạy collection Postman theo folder bằng Newman, có giao diện web, báo cáo kết quả mong muốn / hiện tại",
   "author": "DO TRONG TAI",
   "main": "server.js",
-  "engines": { "node": ">=16" },
+  "engines": {
+    "node": ">=16"
+  },
   "scripts": {
     "start": "node server.js",
     "run-folder": "node run_folder.js",
     "check": "node check_secrets.js",
-    "cai-hook": "node install_hook.js"
+    "cai-hook": "node install_hook.js",
+    "run-ui": "node run_ui.js",
+    "test": "npm run kiem-tra && node --test test/giao-dien.test.js test/api.test.js test/uitest.test.js",
+    "test:api": "node --test test/api.test.js",
+    "test:giao-dien": "node --test test/giao-dien.test.js",
+    "test:ui": "node --test test/uitest.test.js",
+    "kiem-tra": "node kiem_tra_code.js"
   },
-  "dependencies": { "newman": "6.2.3" }
+  "dependencies": {
+    "newman": "6.2.3",
+    "playwright-core": "1.61.1"
+  }
 }

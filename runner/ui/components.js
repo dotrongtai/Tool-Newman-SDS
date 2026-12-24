@@ -46,14 +46,22 @@
     flask: '<path d="M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3"/><path d="M7 15h10"/>',
     lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
     chevron: '<path d="M9 6l6 6-6 6"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    minus: '<path d="M5 12h14"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    warn: '<path d="M12 5v9M12 19h0"/>',
+    copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+    edit: '<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>',
+    target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>',
+    steps: '<path d="M10 6h10M10 12h10M10 18h10"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>',
     alert: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h0"/>',
   };
   const icon = (name, cls = '') => `<svg class="${cx('icon', cls)}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICONS[name] || ''}</svg>`;
 
-  /** Nút. variant: primary | secondary | danger | ghost | (mặc định); size: sm | lg; icon: tên trong ICONS hoặc ký tự; tip: tooltip */
+  /** Nút. variant: primary | secondary | danger | ghost | (mặc định); size: sm | lg; icon: tên trong ICONS; tip: tooltip */
   function btn({ label = '', icon: ic = '', variant = '', size = '', tip = '', id, block, disabled, disabledReason, cls = '', attrs: extra = {} } = {}) {
     const title = disabled && disabledReason ? disabledReason : tip || null;
-    const i = ic ? (ICONS[ic] ? icon(ic, 'btn__icon') : `<span class="btn__icon" aria-hidden="true">${ic}</span>`) : '';
+    const i = ic ? icon(ic, 'btn__icon') : '';
     return `<button type="button" ${attrs({
       id, class: cx('btn', variant && 'btn--' + variant, size && 'btn--' + size, block && 'btn--block', !label && 'btn--icon', cls),
       title, 'data-tip': !label && tip ? tip : null, 'aria-label': !label ? tip || null : null, disabled, ...extra,
@@ -70,9 +78,21 @@
   const dot = tone => `<span class="dot dot--${esc(tone)}" aria-hidden="true"></span>`;
 
   /** Hộp thông báo: alert('warn', html, icon) – html đã được escape từ trước */
-  const alert = (tone, html, ic) => `<div class="alert alert--${esc(tone)}" role="${tone === 'error' ? 'alert' : 'status'}">${ic ? (ICONS[ic] ? icon(ic, 'alert__icon') : `<span class="alert__icon" aria-hidden="true">${ic}</span>`) : ''}<div class="u-wrap">${html}</div></div>`;
+  const alert = (tone, html, ic) => `<div class="alert alert--${esc(tone)}" role="${tone === 'error' ? 'alert' : 'status'}">${ic ? icon(ic, 'alert__icon') : ''}<div class="u-wrap">${html}</div></div>`;
 
-  const empty = (text, ic = 'flask', action = '') => `<div class="empty-state">${ICONS[ic] ? icon(ic, 'empty-state__icon') : `<span class="empty-state__icon" aria-hidden="true">${ic}</span>`}<span>${esc(text)}</span>${action}</div>`;
+  const empty = (text, ic = 'flask', action = '') => `<div class="empty-state">${icon(ic, 'empty-state__icon')}<span>${esc(text)}</span>${action}</div>`;
+
+  /** Tìm / lọc không ra kết quả: câu báo + nút Xoá lọc của thanh lọc có ô tìm id (xem filterBar) */
+  const noMatch = (text, id) => empty(text, 'search', btn({ label: 'Xoá lọc', icon: 'x', size: 'sm', attrs: { 'data-clear': id } }));
+
+  /** Đang tải: nói rõ đang làm gì, đặt ở đúng vùng dữ liệu */
+  const loading = text => `<div class="empty-state" role="status"><span class="spinner" aria-hidden="true"></span><span>${esc(text)}</span></div>`;
+
+  /** Khung lỗi tại chỗ: errorBox({ title, msg, fix, retry, action }) – retry là việc làm lại, trang bắt qua [data-retry] */
+  const errorBox = ({ title, msg = '', fix = '', retry = '', action = '' }) => `<div class="region-error">${alert('error', `<b>${esc(title)}</b> ${esc(msg)}${fix ? `<div>${esc(fix)}</div>` : ''}
+    ${retry || action ? `<div class="alert__acts">${retry ? btn({ label: 'Thử lại', icon: 'refresh', size: 'sm', attrs: { 'data-retry': retry } }) : ''}${action}</div>` : ''}`, 'alert')}</div>`;
+  /** Vùng phụ cùng trang với khung lỗi: chỉ ghi ngắn, không lặp lại nguyên nhân */
+  const notLoaded = () => '<p class="region-note">Chưa tải được dữ liệu.</p>';
 
   /** Ô số liệu (dashboard) – không bấm được */
   const kpi = ({ label, value, sub = '', tone = '', ic = '' }) =>
@@ -83,8 +103,8 @@
     `<button type="button" ${attrs({ class: cx('stat', 'stat--' + key, active && 'is-active', hasValue && 'has-value'), 'data-filter': key, 'aria-pressed': active ? 'true' : 'false', title: 'Lọc: ' + label })}>
       <span class="stat__label">${esc(label)}</span><span class="stat__value">${esc(value)}</span></button>`;
 
-  const chip = ({ label, count, active, value, tip }) =>
-    `<button type="button" ${attrs({ class: cx('chip', active && 'is-active'), 'data-value': value, title: tip || null, 'aria-pressed': active ? 'true' : 'false' })}>${esc(label)}${count != null ? ` · ${esc(count)}` : ''}</button>`;
+  const chip = ({ label, count, active, value, tip, tone }) =>
+    `<button type="button" ${attrs({ class: cx('chip', tone && 'chip--' + tone, active && 'is-active'), 'data-value': value, title: tip || null, 'aria-pressed': active ? 'true' : 'false' })}>${esc(label)}${count != null ? ` · ${esc(count)}` : ''}</button>`;
 
   const totals = t => `<span class="t-pass">PASS ${t.pass || 0}</span> · <span class="t-fail">FAIL ${t.fail || 0}</span> · <span class="t-skip">BỎ QUA ${t.skip || 0}</span> · <span class="t-probe">THĂM DÒ ${t.probe || 0}</span>`;
 
@@ -106,8 +126,8 @@
   const legend = t => `<ul class="legend">${[['pass', 'PASS'], ['fail', 'FAIL'], ['skip', 'BỎ QUA'], ['probe', 'THĂM DÒ']].map(([k, l]) => `<li><span class="legend__sw bg-${k}"></span>${l}<b>${t[k] || 0}</b></li>`).join('')}</ul>`;
 
   /** Bảng: table({ cls, head: ['Cột 1', ...], rows: html, emptyText }) – cột đặt bằng biến CSS --cols trong class */
-  const table = ({ cls = '', head = [], rows = '', emptyText = 'Không có dữ liệu.', id }) =>
-    `<div class="table ${esc(cls)}"><div class="table__scroll">${head.length ? `<div class="table__head" role="row">${head.map(h => `<span role="columnheader">${esc(h)}</span>`).join('')}</div>` : ''}<div ${attrs({ id })} role="rowgroup">${rows || empty(emptyText)}</div></div></div>`;
+  const table = ({ cls = '', head = [], rows = '', emptyText = 'Không có dữ liệu.', none = '', id }) =>
+    `<div class="table ${esc(cls)}"><div class="table__scroll">${head.length ? `<div class="table__head" role="row">${head.map(h => `<span role="columnheader">${esc(h)}</span>`).join('')}</div>` : ''}<div ${attrs({ id })} role="rowgroup">${rows || none || empty(emptyText)}</div></div></div>`;
 
   /** Khối code đơn sắc, tự định dạng JSON nếu được */
   function code(text, label = '') {
@@ -137,40 +157,48 @@
     const tag = done ? badge(done.totals.fail ? 'fail' : 'pass', done.totals.fail ? 'FAIL ' + done.totals.fail : 'Đã chạy', 'Lần chạy lúc ' + (done.at || '')) : '';
     const inner = `${selectable ? `<input ${attrs({ type: 'checkbox', value: f.name, disabled: !!f.setup, checked: !!checked, 'data-parent': f.parent || '' })}>` : icon('folder', 'tree__icon')}
       <span class="tree__name">${esc(f.name)}</span>
-      <span class="tree__tags">${f.setup && toggle === undefined ? badge('info', 'Mặc định', 'Folder chạy mặc định – chạy bằng nút "Chạy mặc định"') : ''}${tag}<span class="tree__count" title="Số case">${esc(f.cases)}</span>
-        ${toggle !== undefined && !f.depth ? `<label class="switch" title="Bật: folder này chạy trước mọi lượt (đăng nhập, chuẩn bị dữ liệu)"><input type="checkbox" role="switch" data-def="${esc(f.name)}" ${toggle ? 'checked' : ''}><span class="switch__track" aria-hidden="true"></span><span class="switch__label">Mặc định</span></label>` : ''}</span>`;
+      <span class="tree__tags">${f.setup && toggle === undefined ? badge('info', 'Chuẩn bị', 'Folder chuẩn bị – chạy bằng nút "Chạy folder chuẩn bị"') : ''}${tag}<span class="tree__count" title="Số case">${esc(f.cases)}</span>
+        ${toggle !== undefined && !f.depth ? `<label class="switch" title="Bật: folder này chạy trước mọi lượt (đăng nhập, chuẩn bị dữ liệu)"><input type="checkbox" role="switch" data-def="${esc(f.name)}" ${toggle ? 'checked' : ''}><span class="switch__track" aria-hidden="true"></span><span class="switch__label">Folder chuẩn bị</span></label>` : ''}</span>`;
     return selectable
-      ? `<label ${attrs({ class: cx('tree__item', f.depth && 'tree__item--sub', f.setup && 'tree__item--setup', done && 'tree__item--done'), title: f.setup ? 'Folder chạy mặc định – chạy bằng nút "Chạy mặc định" trên thanh trên' : f.name, 'data-name': f.name })}>${inner}</label>`
+      ? `<label ${attrs({ class: cx('tree__item', f.depth && 'tree__item--sub', f.setup && 'tree__item--setup', done && 'tree__item--done'), title: f.setup ? 'Folder chuẩn bị – chạy bằng nút "Chạy folder chuẩn bị" trên thanh trên' : f.name, 'data-name': f.name })}>${inner}</label>`
       : `<div ${attrs({ class: cx('tree__item', 'tree__item--static', f.depth && 'tree__item--sub'), title: f.name, 'data-name': f.name })}>${inner}</div>`;
   }
 
   /** Danh sách folder chạy mặc định có nút lên / xuống / bỏ (data-act + data-i) */
   const defaultList = list => list.length ? `<ol class="deflist">${list.map((n, i) => `<li class="deflist__item"><span class="deflist__no">${i + 1}</span><span class="u-wrap u-grow">${esc(n)}</span>
-      <span class="deflist__acts">${btn({ icon: 'chevron', tip: 'Chạy sớm hơn', size: 'sm', variant: 'ghost', cls: 'is-up', disabled: i === 0, attrs: { 'data-act': 'up', 'data-i': i } })}${btn({ icon: 'chevron', tip: 'Chạy muộn hơn', size: 'sm', variant: 'ghost', cls: 'is-down', disabled: i === list.length - 1, attrs: { 'data-act': 'down', 'data-i': i } })}${btn({ icon: 'x', tip: 'Bỏ khỏi danh sách chạy mặc định', size: 'sm', variant: 'ghost', attrs: { 'data-act': 'del', 'data-i': i } })}</span></li>`).join('')}</ol>`
-    : empty('Không có folder chạy mặc định – mỗi lượt chạy dùng thẳng environment và biến đã nhập. Bật công tắc "Mặc định" ở cây folder để thêm.', 'folder');
+      <span class="deflist__acts">${btn({ icon: 'chevron', tip: 'Chạy sớm hơn', size: 'sm', variant: 'ghost', cls: 'is-up', disabled: i === 0, attrs: { 'data-act': 'up', 'data-i': i } })}${btn({ icon: 'chevron', tip: 'Chạy muộn hơn', size: 'sm', variant: 'ghost', cls: 'is-down', disabled: i === list.length - 1, attrs: { 'data-act': 'down', 'data-i': i } })}${btn({ icon: 'x', tip: 'Bỏ khỏi danh sách folder chuẩn bị', size: 'sm', variant: 'ghost', attrs: { 'data-act': 'del', 'data-i': i } })}</span></li>`).join('')}</ol>`
+    : empty('Không có folder chuẩn bị – mỗi lượt chạy dùng thẳng environment và biến đã nhập. Bật công tắc "Folder chuẩn bị" ở cây folder để thêm.', 'folder');
+
+  /** Gợi ý kiểm tra trong chi tiết case FAIL (cause do tool đoán, báo cáo cũ không có) */
+  const causeBox = n => n ? alert('info', `<b>Có thể do: ${esc(n.ten)}.</b> Cách kiểm tra: ${esc(n.cach)}
+    <div class="u-muted u-xs">Tool đoán theo quy tắc, hãy xem request / response để chắc chắn.</div>`, 'search') : '';
 
   /** Một dòng case trong bảng kết quả (bấm mở panel chi tiết) */
   function caseRow(c, selected) {
     const bad = c.status === 'fail';
+    const nn = bad && c.cause ? ' ' + badge('info', c.cause.ten, 'Nguyên nhân có thể, tool đoán theo quy tắc. Bấm để xem cách kiểm tra') : '';
     const why = c.err && (bad || c.status === 'skip') ? `<div class="case__why">${esc(c.err)}</div>` : '';
     return `<div ${attrs({ class: cx('table__row', 'is-clickable', bad && 'table__row--danger', selected && 'is-selected'), 'data-k': c.key, tabindex: 0, role: 'row', title: 'Bấm để xem request / response' })}>
       <span>${badge(c.status === 'no-test' ? 'idle' : c.status, STATUS[c.status])}</span>
       <span>${method(c.method)}</span>
-      <span class="u-wrap"><span class="case__code">${esc(c.code)}</span> ${esc(c.name.replace(c.code, '').trim())}<div class="u-muted u-xs u-ellipsis">${esc(c.folder)}</div>${why}</span>
+      <span class="u-wrap"><span class="case__code">${esc(c.code)}</span> ${esc(c.name.replace(c.code, '').trim())}${nn}<div class="u-muted u-xs u-ellipsis">${esc(c.folder)}</div>${why}</span>
       <span class="case__http">${http(c.http)}</span>
       <span class="case__time u-muted u-xs">${fmtMs(c.ms)}</span></div>`;
   }
 
-  /** Một dòng lịch sử chạy */
+  /** Tên lượt chạy để hiển thị (lượt chuẩn bị được lưu với nhãn SETUP) */
+  const runLabel = x => (x.label === 'SETUP' ? 'Folder chuẩn bị' : x.label);
+
+  /** Một dòng kết quả phiên này */
   function historyRow(x) {
     const t = x.totals || {}, link = x.saved ? x.saved.html : x.html;
     return `<div class="table__row" role="row">
       <span class="u-xs u-muted">${esc(x.at)}</span>
-      <span class="u-wrap"><b>${esc(x.label)}</b>${x.stopped ? ' ' + badge('skip', 'đã dừng') : ''}${x.compare && x.compare.newFail ? ' ' + badge('fail', x.compare.newFail + ' mới FAIL') : ''}${x.compare && x.compare.fixed ? ' ' + badge('pass', x.compare.fixed + ' hết lỗi') : ''}</span>
+      <span class="u-wrap"><b>${esc(runLabel(x))}</b>${x.stopped ? ' ' + badge('skip', 'đã dừng') : ''}${x.compare && x.compare.newFail ? ' ' + badge('fail', x.compare.newFail + ' mới FAIL') : ''}${x.compare && x.compare.fixed ? ' ' + badge('pass', x.compare.fixed + ' hết lỗi') : ''}${x.chuaCoMoc && !x.saved ? '<div class="u-xs u-muted">Chưa có lần lưu nào của các case này trên environment này để so</div>' : ''}</span>
       <span class="hist__bar">${miniBar(t)}<span class="u-xs">${totals(t)}</span></span>
       <span class="u-xs u-muted">${fmtMs(x.ms)}</span>
       <span class="row row--end">${link ? `<a class="btn btn--sm" href="${esc(link)}" target="_blank" rel="noopener" title="Mở báo cáo HTML trong tab mới">${icon('external', 'btn__icon')}<span>HTML</span></a>` : ''}
-        ${x.saved ? `<a class="btn btn--sm btn--ghost" href="/reports/${esc(encodeURIComponent(x.saved.md))}" target="_blank" rel="noopener" title="Mở báo cáo Markdown (dán Jira / gửi Claude)">MD</a>` : btn({ label: 'Lưu', icon: 'save', size: 'sm', variant: 'secondary', tip: 'Ghi báo cáo vào thư mục ketqua', attrs: { 'data-save': x.id } })}</span></div>`;
+        ${x.saved ? `<a class="btn btn--sm btn--ghost" href="/reports/${esc(encodeURIComponent(x.saved.md))}" target="_blank" rel="noopener" title="Mở báo cáo Markdown (dán Jira / gửi Claude)">MD</a>` : btn({ label: 'Lưu báo cáo', icon: 'save', size: 'sm', variant: 'secondary', tip: 'Ghi báo cáo vào thư mục ketqua', attrs: { 'data-save': x.id } })}</span></div>`;
   }
 
   /** Một dòng báo cáo đã lưu (thư mục ketqua) */
@@ -191,6 +219,19 @@
     st.appendChild(el); while (st.children.length > 3) st.firstChild.remove();
     setTimeout(() => el.remove(), ms);
   }
+
+  /** Thanh lọc quanh ô tìm có id: tự thêm nút "Xoá lọc", chỉ hiện khi đang tìm hoặc đang lọc.
+      active(): còn bộ lọc khác đang bật không; reset(): trả các bộ lọc đó về mặc định; render(): vẽ lại danh sách.
+      Gọi sync() trong hàm vẽ danh sách để nút ẩn / hiện đúng. */
+  const filterBars = {};
+  function filterBar(id, { active = () => false, reset = () => {}, render }) {
+    const box = document.getElementById(id);
+    box.closest('.search').insertAdjacentHTML('afterend', btn({ label: 'Xoá lọc', icon: 'x', size: 'sm', variant: 'ghost', cls: 'toolbar__clear', attrs: { 'data-clear': id, hidden: true } }));
+    const nut = box.closest('.toolbar').querySelector('.toolbar__clear');
+    const bar = { on: () => !!box.value.trim() || active(), sync: () => { nut.hidden = !bar.on(); }, clear: () => { box.value = ''; reset(); render(); bar.sync(); box.focus(); } };
+    filterBars[id] = bar; return bar;
+  }
+  document.addEventListener('click', e => { const b = e.target.closest('[data-clear]'); if (b) filterBars[b.dataset.clear].clear(); });
 
   /** Hộp xác nhận: await confirmModal({ title, body, okLabel, danger }) -> true/false */
   function confirmModal({ title, body, okLabel = 'Đồng ý', cancelLabel = 'Huỷ', danger }) {
@@ -242,6 +283,6 @@
     try { return await fn(); } finally { el.classList.remove('is-loading'); el.removeAttribute('aria-busy'); el.disabled = was; }
   }
 
-  global.C = { esc, attrs, cx, fmtMs, fmtSize, STATUS, ICONS, icon, btn, badge, method, http, dot, alert, empty, kpi, stat, chip, totals, miniBar, donut, legend, table, code,
-    varRow, folderItem, defaultList, caseRow, historyRow, reportRow, toast, confirmModal, drawer, tabs, initTabs, withLoading };
+  global.C = { esc, attrs, cx, fmtMs, fmtSize, STATUS, ICONS, icon, btn, badge, method, http, dot, alert, empty, noMatch, loading, errorBox, notLoaded, kpi, stat, chip, totals, miniBar, donut, legend, table, code,
+    varRow, folderItem, defaultList, caseRow, causeBox, runLabel, historyRow, reportRow, toast, confirmModal, drawer, tabs, initTabs, filterBar, withLoading };
 })(window);

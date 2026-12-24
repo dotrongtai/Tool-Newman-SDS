@@ -17,17 +17,23 @@
       <span class="brand__text"><span class="brand__name">EasyPOS API Runner</span><span class="brand__by">by DO TRONG TAI dep trai</span></span>
     </a>
     <nav class="nav">
-      <div class="nav__group">Workspace</div>
+      <div class="nav__group">Test API</div>
       <a class="nav__item" href="#/dashboard" data-route="dashboard"><span data-icon="dashboard"></span><span class="nav__label">Tổng quan</span><span class="nav__meta" id="m-dashboard"></span></a>
       <a class="nav__item" href="#/collections" data-route="collections"><span data-icon="folder"></span><span class="nav__label">Collections</span><span class="nav__meta" id="m-collections"></span></a>
       <a class="nav__item" href="#/environments" data-route="environments"><span data-icon="env"></span><span class="nav__label">Environments &amp; Biến</span><span class="nav__meta" id="m-environments"></span></a>
       <a class="nav__item" href="#/runner" data-route="runner"><span data-icon="play"></span><span class="nav__label">Chạy test</span><span class="nav__meta" id="m-runner"></span></a>
+      <div class="nav__group">Test UI Web</div>
+      <a class="nav__item" href="#/ui-keys" data-route="ui-keys"><span data-icon="target"></span><span class="nav__label">Kho Key</span><span class="nav__meta" id="m-ui-keys"></span></a>
+      <a class="nav__item" href="#/ui-cases" data-route="ui-cases"><span data-icon="steps"></span><span class="nav__label">Kịch bản UI</span><span class="nav__meta" id="m-ui-cases"></span></a>
+      <a class="nav__item" href="#/ui-vars" data-route="ui-vars"><span data-icon="env"></span><span class="nav__label">Biến UI</span><span class="nav__meta" id="m-ui-vars"></span></a>
+      <a class="nav__item" href="#/ui-run" data-route="ui-run"><span data-icon="play"></span><span class="nav__label">Chạy UI</span><span class="nav__meta" id="m-ui-run"></span></a>
       <div class="nav__group">Kết quả</div>
-      <a class="nav__item" href="#/history" data-route="history"><span data-icon="history"></span><span class="nav__label">Lịch sử chạy</span><span class="nav__meta" id="m-history"></span></a>
-      <a class="nav__item" href="#/reports" data-route="reports"><span data-icon="report"></span><span class="nav__label">Báo cáo</span><span class="nav__meta" id="m-reports"></span></a>
+      <a class="nav__item" href="#/history" data-route="history"><span data-icon="history"></span><span class="nav__label">Kết quả phiên này</span><span class="nav__meta" id="m-history"></span></a>
+      <a class="nav__item" href="#/reports" data-route="reports"><span data-icon="report"></span><span class="nav__label">Báo cáo đã lưu</span><span class="nav__meta" id="m-reports"></span></a>
     </nav>
     <div class="sidebar__foot">
       <div class="envcard" id="sbEnv"></div>
+      <button type="button" class="btn btn--sm update" id="btnUpdate" title="Nạp bản mới của tool, không cần chạy lại chay_test.bat"><span data-icon="refresh"></span><span id="updText">Cập nhật tool</span></button>
       <div class="conn" id="conn" title="Trạng thái kết nối tới tool (cửa sổ chay_test.bat)"><span class="dot dot--pass"></span><span id="connText">Đã kết nối tool</span></div>
     </div>
   </aside>
@@ -47,13 +53,14 @@
       <span class="u-grow"></span>
       <div class="topbar__actions">
         <button type="button" class="btn btn--ghost btn--icon" id="btnReload" title="Đọc lại file collection / environment sau khi sửa bằng tay" data-tip-default="Đọc lại file collection / environment sau khi sửa bằng tay" aria-label="Tải lại file"><span data-icon="refresh"></span></button>
-        <button type="button" class="btn btn--secondary" id="btnSetup"><span data-icon="flask"></span><span>Chạy mặc định</span></button>
-        <button type="button" class="btn btn--primary" id="btnRun"><span data-icon="play"></span><span>Run</span></button>
+        <button type="button" class="btn btn--secondary" id="btnSetup"><span data-icon="flask"></span><span>Chạy folder chuẩn bị</span></button>
+        <button type="button" class="btn btn--primary" id="btnRun"><span data-icon="play"></span><span id="btnRunText">Chạy</span></button>
         <button type="button" class="btn btn--danger" id="btnStop"><span data-icon="stop"></span><span>Dừng</span></button>
       </div>
     </header>
 
     <main class="content" id="content">
+      <div id="fileErrors" class="stack stack--sm" aria-live="polite"></div>   <!-- file collection / environment / cài đặt bị hỏng -->
       <!-- ============ Tổng quan ============ -->
       <section class="page" id="page-dashboard" data-page="dashboard" aria-labelledby="h-dashboard">
         <div class="page__head"><div><h1 class="page__title" id="h-dashboard">Tổng quan</h1><p class="page__desc">Kết quả lần chạy gần nhất và trạng thái chuẩn bị.</p></div></div>
@@ -80,8 +87,8 @@
               <span class="dropzone__icon" data-icon="upload"></span><b>Kéo thả file vào đây</b><span>hoặc bấm để chọn collection / environment (.json)</span>
             </div>
             <section class="card" id="defCard" aria-labelledby="h-def">
-              <div class="card__head"><h2 class="card__title u-grow" id="h-def">Folder chạy mặc định</h2><span id="defBadge"></span></div>
-              <p class="u-sm u-muted u-wrap">Chạy trước mọi lượt, theo thứ tự dưới đây (đăng nhập, tạo dữ liệu dùng chung). Bật / tắt bằng công tắc <b>Mặc định</b> ở cây folder; dùng mũi tên để đổi thứ tự.</p>
+              <div class="card__head"><h2 class="card__title u-grow" id="h-def">Folder chuẩn bị</h2><span id="defBadge"></span></div>
+              <p class="u-sm u-muted u-wrap">Chạy trước mọi lượt, theo thứ tự dưới đây (đăng nhập, tạo dữ liệu dùng chung). Bật / tắt bằng công tắc <b>Folder chuẩn bị</b> ở cây folder; dùng mũi tên để đổi thứ tự.</p>
               <div id="defList"></div>
               <div class="row row--wrap"><span class="def__status u-grow" id="defStatus" role="status"></span>
                 <button type="button" class="btn btn--sm btn--ghost" id="btnDefReset" title="Bỏ mọi folder khỏi danh sách (bấm Lưu để áp dụng)" data-tip-default="Bỏ mọi folder khỏi danh sách (bấm Lưu để áp dụng)"><span data-icon="x"></span><span>Bỏ chọn tất cả</span></button>
@@ -105,7 +112,7 @@
         </div>
         <div class="grid-2">
           <section class="card"><div class="card__head"><h2 class="card__title u-grow">Environment</h2><span id="varSum" class="row"></span></div><div class="kv" id="envInfo"></div></section>
-          <section class="card"><div class="card__head"><h2 class="card__title u-grow">Folder chạy mặc định</h2><span id="setupBadge"></span></div><div class="stack stack--sm" id="setupBody"></div></section>
+          <section class="card"><div class="card__head"><h2 class="card__title u-grow">Folder chuẩn bị</h2><span id="setupBadge"></span></div><div class="stack stack--sm" id="setupBody"></div></section>
         </div>
         <div id="envWarn" class="stack stack--sm"></div>
         <section class="card card--flush">
@@ -113,14 +120,14 @@
             <div class="search"><span data-icon="search"></span><label class="u-sr" for="varSearch">Tìm biến</label><input class="input" type="search" id="varSearch" placeholder="Tìm biến..."></div>
             <label class="check u-sm"><input type="checkbox" id="onlyNeed"> Chỉ biến cần nhập</label>
           </div>
-          <div id="varsMain"></div>
+          <div id="varsMain"></div><div id="varsNone"></div>
           <details id="moreVars" class="more"><summary id="moreSum"></summary><div id="varsOther"></div></details>
           <div class="card__foot">
             <label class="check u-sm" title="Lưu mật khẩu / token vào runner/.secrets.json trên máy này"><input type="checkbox" id="remember" checked> Ghi nhớ mật khẩu / token trên máy này</label>
             <button type="button" class="btn btn--sm btn--ghost" id="btnForget" title="Xoá mật khẩu / token đã lưu trên máy này"><span data-icon="trash"></span><span>Xoá mật khẩu đã lưu</span></button>
             <span class="u-grow"></span>
             <button type="button" class="btn" id="btnSaveOnly" data-tip-default="Chỉ lưu, chưa chạy" title="Chỉ lưu, chưa chạy"><span data-icon="save"></span><span>Lưu</span></button>
-            <button type="button" class="btn btn--primary" id="btnSaveVars" data-tip-default="Lưu giá trị rồi chạy các folder mặc định" title="Lưu giá trị rồi chạy các folder mặc định"><span data-icon="flask"></span><span>Lưu &amp; chạy mặc định</span></button>
+            <button type="button" class="btn btn--primary" id="btnSaveVars" data-tip-default="Lưu giá trị rồi chạy các folder chuẩn bị" title="Lưu giá trị rồi chạy các folder chuẩn bị"><span data-icon="flask"></span><span>Lưu &amp; chạy folder chuẩn bị</span></button>
           </div>
         </section>
         <p class="u-muted u-xs">Giá trị lưu ở <code>runner/.inputs.json</code> trên máy bạn (không commit), không sửa file environment.</p>
@@ -129,10 +136,11 @@
       <!-- ============ Runner ============ -->
       <section class="page" id="page-runner" data-page="runner" aria-labelledby="h-runner" hidden>
         <div class="page__head">
-          <div><h1 class="page__title" id="h-runner">Chạy test</h1><p class="page__desc u-ellipsis" id="jobTitle">Chọn folder rồi bấm Run.</p></div>
+          <div><h1 class="page__title" id="h-runner">Chạy test</h1><p class="page__desc u-ellipsis" id="jobTitle">Chọn folder rồi bấm Chạy.</p></div>
           <div class="row"><span id="jobChip"></span><span class="u-muted u-xs" id="jobTime"></span>
-            <a class="btn btn--sm" id="jobLink" target="_blank" rel="noopener" hidden title="Mở báo cáo HTML chi tiết trong tab mới"><span data-icon="external"></span><span>Báo cáo</span></a>
-            <button type="button" class="btn btn--sm btn--primary" id="btnSave" hidden title="Ghi báo cáo vào thư mục ketqua"><span data-icon="save"></span><span>Lưu kết quả</span></button>
+            <a class="btn btn--sm" id="jobLink" target="_blank" rel="noopener" hidden title="Mở báo cáo HTML chi tiết trong tab mới"><span data-icon="external"></span><span>Xem báo cáo</span></a>
+            <a class="btn btn--sm" id="btnSinhUI" href="#/ui-cases" hidden title="Dựa vào các case API vừa PASS để tạo sẵn kịch bản UI"><span data-icon="bolt"></span><span>Sinh kịch bản UI</span></a>
+            <button type="button" class="btn btn--sm btn--primary" id="btnSave" hidden title="Ghi báo cáo vào thư mục ketqua"><span data-icon="save"></span><span>Lưu báo cáo</span></button>
             <span class="badge badge--pass" id="savedTag" hidden>Đã lưu</span></div>
         </div>
         <div class="grid-runner">
@@ -141,7 +149,7 @@
             <div class="toolbar toolbar--wrap">
               <div class="search"><span data-icon="search"></span><label class="u-sr" for="treeSearch">Tìm folder</label><input class="input" type="search" id="treeSearch" placeholder="Tìm folder..."></div>
               <div class="seg" role="group" aria-label="Chọn nhanh">
-                <button type="button" class="seg__btn" id="selAll" title="Chọn mọi folder (trừ folder chạy mặc định)">Tất cả</button>
+                <button type="button" class="seg__btn" id="selAll" title="Chọn mọi folder (trừ folder chuẩn bị)">Tất cả</button>
                 <button type="button" class="seg__btn" id="selNew" title="Chọn các folder chưa chạy trong phiên này">Chưa chạy</button>
                 <button type="button" class="seg__btn" id="selFail" title="Chọn lại các folder vừa có case FAIL">Có FAIL</button>
                 <button type="button" class="seg__btn" id="selNone" title="Bỏ chọn tất cả">Bỏ chọn</button>
@@ -150,15 +158,17 @@
             <div class="tree tree--flush" id="tree" role="group" aria-label="Danh sách folder"></div>
             <div class="card__foot">
               <label class="u-sr" for="conc">Số folder chạy song song</label>
-              <select class="input input--sm" id="conc" title="Số folder chạy song song" style="flex:1 1 9rem">
+              <select class="input input--sm" id="conc" title="Số folder chạy song song">
                 <option value="1">Chạy lần lượt</option><option value="2">Song song 2</option><option value="3">Song song 3</option><option value="4">Song song 4</option>
               </select>
-              <button type="button" class="btn btn--sm btn--ghost" id="btnUndone" title="Bỏ đánh dấu đã chạy cho mọi folder">Bỏ làm mờ</button>
+              <button type="button" class="btn btn--sm btn--ghost" id="btnUndone" title="Bỏ dấu đã chạy của mọi folder, không xoá kết quả">Xoá đánh dấu đã chạy</button>
             </div>
             <details class="run-opts" id="runOpts">
               <summary class="u-sm"><b>Tuỳ chọn chạy</b> <span class="u-muted u-xs" id="optSum"></span></summary>
               <div class="run-opts__body">
                 <label class="check u-sm" title="Folder sau dùng biến (token, id vừa tạo...) do folder trước set. Bật thì chạy lần lượt."><input type="checkbox" id="optKeep" checked> Giữ biến giữa các folder (chạy lần lượt)</label>
+                <label class="check u-sm" title="Lượt này bắt đầu với token, id... của lượt chạy vừa xong, không quay về biến ban đầu. Chỉ giữ trong bộ nhớ, đóng tool là mất."><input type="checkbox" id="optTiepTuc"> Tiếp tục từ lượt trước</label>
+                <div class="u-muted u-xs" id="tiepTucInfo"></div>
                 <label class="check u-sm" title="Gặp case FAIL thì dừng, không chạy các request / folder sau"><input type="checkbox" id="optBail"> Dừng ở lỗi đầu tiên</label>
                 <label class="run-opts__row u-sm" for="optIter"><span>Số vòng lặp</span><input class="input input--sm" type="number" min="1" max="1000" id="optIter" value="1"></label>
                 <div class="run-opts__row u-sm"><span>File dữ liệu</span>
@@ -173,11 +183,17 @@
           </section>
 
           <div class="stack runner__main">
+            <section class="card" aria-labelledby="h-preflight">
+              <div class="card__head"><h2 class="card__title u-grow" id="h-preflight">Kiểm tra trước khi chạy</h2><span class="row" id="pfSum"></span>
+                <button type="button" class="btn btn--sm" id="btnKiemTra"><span data-icon="check"></span><span>Kiểm tra</span></button></div>
+              <div id="preflight" aria-live="polite"></div>
+            </section>
             <section class="card">
               <div class="stats" id="stats" role="group" aria-label="Lọc theo trạng thái"></div>
               <div class="progress" id="bar" role="progressbar" aria-label="Tiến độ" aria-valuemin="0" aria-valuemax="100"></div>
               <div class="row u-muted u-xs progress__meta"><span id="pct">0%</span><span class="live u-ellipsis" id="live" aria-live="off"></span></div>
               <div id="failFolders" class="fail-folders" hidden><span class="u-sm t-fail">Folder có FAIL:</span><div class="chips" id="failChips"></div></div>
+              <div id="failCauses" class="fail-folders" hidden><span class="u-sm u-muted" title="Tool đoán theo quy tắc, bấm để lọc">Nguyên nhân có thể:</span><div class="chips" id="causeChips"></div><span class="u-xs u-muted" id="causeWait" hidden>Nhãn hiện khi folder chạy xong.</span></div>
               <div id="perFolder" class="u-sm u-wrap"></div>
             </section>
 
@@ -208,9 +224,9 @@
 
       <!-- ============ Lịch sử ============ -->
       <section class="page" id="page-history" data-page="history" aria-labelledby="h-history" hidden>
-        <div class="page__head"><div><h1 class="page__title" id="h-history">Lịch sử chạy</h1><p class="page__desc">Các lần chạy trong phiên này. Kết quả chỉ ghi vào thư mục <b>ketqua</b> khi bấm <b>Lưu</b>.</p></div></div>
+        <div class="page__head"><div><h1 class="page__title" id="h-history">Kết quả phiên này</h1><p class="page__desc">Các lượt chạy từ lúc mở tool, tắt tool là mất. Muốn giữ thì bấm <b>Lưu báo cáo</b> để ghi vào thư mục <b>ketqua</b>.</p></div></div>
         <section class="card card--flush">
-          <div class="toolbar"><div class="search"><span data-icon="search"></span><label class="u-sr" for="histSearch">Lọc lịch sử</label><input class="input" type="search" id="histSearch" placeholder="Lọc theo tên folder..."></div>
+          <div class="toolbar"><div class="search"><span data-icon="search"></span><label class="u-sr" for="histSearch">Lọc kết quả phiên này</label><input class="input" type="search" id="histSearch" placeholder="Lọc theo tên folder..."></div>
             <label class="check u-sm"><input type="checkbox" id="histFail"> Chỉ lượt có FAIL</label></div>
           <div id="hist"></div>
         </section>
@@ -219,7 +235,7 @@
       <!-- ============ Báo cáo ============ -->
       <section class="page" id="page-reports" data-page="reports" aria-labelledby="h-reports" hidden>
         <div class="page__head">
-          <div><h1 class="page__title" id="h-reports">Báo cáo</h1><p class="page__desc">Báo cáo đã lưu trong thư mục <b>ketqua</b> (<code>.html</code> xem trên trình duyệt, <code>.md</code> dán Jira / gửi Claude đọc). <code>latest.*</code> là lần lưu gần nhất.</p></div>
+          <div><h1 class="page__title" id="h-reports">Báo cáo đã lưu</h1><p class="page__desc">File trong thư mục <b>ketqua</b> (<code>.html</code> xem trên trình duyệt, <code>.md</code> dán Jira / gửi Claude đọc). <code>latest.*</code> là lần lưu gần nhất.</p></div>
           <button type="button" class="btn btn--sm" id="btnReports" title="Tải lại danh sách báo cáo"><span data-icon="refresh"></span><span>Tải lại</span></button>
         </div>
         <section class="card card--flush">
@@ -228,11 +244,51 @@
           <div id="reports"></div>
         </section>
       </section>
+      <!-- ============ Test UI Web: 4 trang, nội dung do ui/uitest.js dựng ============ -->
+      <section class="page" id="page-ui-keys" data-page="ui-keys" aria-labelledby="h-ui-keys" hidden>
+        <div class="page__head"><div><h1 class="page__title" id="h-ui-keys">Kho Key</h1><p class="page__desc">Mỗi key là tên của một nút, ô nhập hoặc phần tử trên web, dùng chung cho mọi kịch bản. Web đổi giao diện thì chỉ sửa key ở đây.</p></div>
+          <button type="button" class="btn btn--primary" id="ukAdd"><span data-icon="plus"></span><span>Thêm key</span></button></div>
+        <section class="card uit-pick" id="ukPick"></section>
+        <section class="card card--flush"><div class="toolbar"><div class="search"><span data-icon="search"></span><label class="u-sr" for="ukSearch">Tìm key</label><input class="input" type="search" id="ukSearch" placeholder="Tìm tên key, mô tả, cách tìm..."></div>
+          <label class="u-sr" for="ukGroup">Màn hình</label><select class="input input--sm uit-auto" id="ukGroup"></select><label class="check u-sm"><input type="checkbox" id="ukUnused"> Chưa dùng</label></div><div id="ukSoat"></div><div id="ukList"></div></section>
+      </section>
+
+      <section class="page" id="page-ui-cases" data-page="ui-cases" aria-labelledby="h-ui-cases" hidden>
+        <div class="page__head"><div><h1 class="page__title" id="h-ui-cases">Kịch bản UI</h1><p class="page__desc">Mỗi bước chọn Hành động, Key và Giá trị. Không cần viết code.</p></div>
+          <div class="row row--wrap"><button type="button" class="btn" id="ucImport"><span data-icon="upload"></span><span>Nhập bộ test</span></button><a class="btn" id="ucExport" href="/api/ui/export" download title="Xuất toàn bộ key + kịch bản để gửi người khác (không kèm mật khẩu)"><span data-icon="save"></span><span>Xuất bộ test</span></a>
+          <button type="button" class="btn" id="ucSinh" title="Dựa vào các case API đã PASS để tạo sẵn kịch bản UI"><span data-icon="bolt"></span><span>Sinh từ test API</span></button>
+          <button type="button" class="btn btn--primary" id="ucAdd"><span data-icon="plus"></span><span>Tạo kịch bản</span></button><input type="file" id="ucFile" accept=".json" hidden></div></div>
+        <div class="grid-side uit-cases">
+          <section class="card card--flush"><div class="toolbar"><div class="search"><span data-icon="search"></span><label class="u-sr" for="ucSearch">Tìm kịch bản</label><input class="input" type="search" id="ucSearch" placeholder="Tìm mã, tên, nhóm..."></div></div><div class="uit-list" id="ucList"></div></section>
+          <section class="card" id="ucEdit"></section>
+        </div>
+      </section>
+
+      <section class="page" id="page-ui-vars" data-page="ui-vars" aria-labelledby="h-ui-vars" hidden>
+        <div class="page__head"><div><h1 class="page__title" id="h-ui-vars">Biến UI</h1><p class="page__desc">Dùng trong kịch bản và key bằng <code>{{tên_biến}}</code>. Có sẵn: <code>{{$ngay}}</code> <code>{{$gio}}</code> <code>{{$ngauNhien}}</code> <code>{{$timestamp}}</code>.</p></div></div>
+        <section class="card" id="uvBox"></section>
+      </section>
+
+      <section class="page" id="page-ui-run" data-page="ui-run" aria-labelledby="h-ui-run" hidden>
+        <div class="page__head"><div><h1 class="page__title" id="h-ui-run">Chạy UI</h1><p class="page__desc" id="urTitle">Tick kịch bản rồi bấm Chạy.</p></div>
+          <div class="row row--wrap" id="urActs"></div></div>
+        <div class="grid-runner">
+          <section class="card card--flush"><div class="card__head card__head--pad"><h2 class="card__title u-grow">Kịch bản</h2><span class="u-muted u-sm" id="urCount" aria-live="polite"></span></div>
+            <div class="toolbar"><div class="search"><span data-icon="search"></span><label class="u-sr" for="urSearch">Lọc kịch bản</label><input class="input" type="search" id="urSearch" placeholder="Lọc mã, tên, nhóm, tag..."></div>
+              <div class="seg" role="group" aria-label="Chọn nhanh"><button type="button" class="seg__btn" data-ursel="all">Tất cả</button><button type="button" class="seg__btn" data-ursel="fail">Có FAIL</button><button type="button" class="seg__btn" data-ursel="none">Bỏ chọn</button></div></div>
+            <div class="uit-list" id="urList"></div>
+            <details class="run-opts" id="urOpts"><summary class="u-sm"><b>Cài đặt chạy</b> <span class="u-muted u-xs" id="urOptSum"></span></summary><div class="run-opts__body" id="urOptBody"></div></details></section>
+          <div class="stack"><section class="card"><div class="stats" id="urStats"></div><div class="progress" id="urBar"></div><div class="u-muted u-xs u-wrap" id="urLive" aria-live="polite"></div></section>
+            <section class="card card--flush"><div class="card__head card__head--pad"><h2 class="card__title">Kết quả</h2></div><div id="urRows"></div></section>
+            <section class="card card--flush"><div class="card__head card__head--pad"><h2 class="card__title u-grow">Kết quả phiên này</h2><span id="urLoi"></span></div><div id="urHist"></div></section></div>
+        </div>
+      </section>
     </main>
   </div>
 </div>
 
 <script src="/ui/components.js"></script>
 <script src="/ui/app.js"></script>
+<script src="/ui/uitest.js"></script>
 </body>
 </html>

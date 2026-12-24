@@ -1,0 +1,95 @@
+{
+  "check_secrets.js": {
+    "catchRong": 1
+  },
+  "core/api-checks.js": {
+    "dongDai": 3
+  },
+  "core/api-result.js": {
+    "catchRong": 1
+  },
+  "core/api-runner.js": {
+    "catchRong": 4,
+    "dongDai": 3
+  },
+  "core/api-session.js": {
+    "catchRong": 4,
+    "dongDai": 12
+  },
+  "core/curl.js": {
+    "dongDai": 1
+  },
+  "core/ui-from-api.js": {
+    "catchRong": 2,
+    "dongDai": 35
+  },
+  "core/ui-overlay.js": {
+    "catchRong": 1,
+    "dongDai": 29
+  },
+  "core/ui-picker.js": {
+    "dongDai": 4
+  },
+  "core/ui-runner.js": {
+    "catchRong": 1,
+    "dongDai": 13
+  },
+  "core/ui-session.js": {
+    "dongDai": 2
+  },
+  "data/collection.js": {
+    "dongDai": 1
+  },
+  "data/ui-store.js": {
+    "dongDai": 15
+  },
+  "data/variables.js": {
+    "dongDai": 2
+  },
+  "install_hook.js": {
+    "catchRong": 1
+  },
+  "report/api-html.js": {
+    "catchRong": 1,
+    "dongDai": 9
+  },
+  "report/api-md.js": {
+    "dongDai": 3
+  },
+  "report/api-report.js": {
+    "catchRong": 3,
+    "dongDai": 2
+  },
+  "report/ui-report.js": {
+    "dongDai": 23
+  },
+  "run_folder.js": {
+    "dongDai": 4
+  },
+  "run_ui.js": {
+    "dongDai": 3
+  },
+  "safety/mask.js": {
+    "dongDai": 1
+  },
+  "server/api-routes.js": {
+    "dongDai": 1
+  },
+  "server/http.js": {
+    "dongDai": 1
+  },
+  "server/ui-routes.js": {
+    "dongDai": 4
+  },
+  "ui/app.js": {
+    "catchRong": 3,
+    "dongDai": 38
+  },
+  "ui/components.js": {
+    "catchRong": 1,
+    "dongDai": 21
+  },
+  "ui/uitest.js": {
+    "dongDai": 77
+  }
+}
