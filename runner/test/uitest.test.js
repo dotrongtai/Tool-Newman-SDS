@@ -208,10 +208,15 @@ test('trên giao diện: lọc theo nguyên nhân FAIL, xem gợi ý kiểm tra,
   assert.equal(await nut.innerText(), 'BE nhận dữ liệu phải chặn · 1'); assert.equal(await p.locator('#causeWait').isVisible(), false); assert.match(await dong.first().innerText(), /BE nhận dữ liệu phải chặn/);
   await nut.click(); assert.equal(await dong.count(), 1); assert.equal(await nut.getAttribute('aria-pressed'), 'true'); await p.locator('.toolbar [data-clear=q]').click(); assert.equal(await dong.count(), 2); assert.equal(await nut.getAttribute('aria-pressed'), 'false');
   await nut.click(); await nut.click(); assert.equal(await dong.count(), 2, 'bấm lại thì bỏ lọc');
+  for (const o of ['#stats [data-filter=fail]', '#failChips .chip', '#causeChips .chip']) {   // bấm bằng phím xong vẫn đứng ở nút đó, bấm tiếp thì bỏ lọc
+    const n = p.locator(o), dang = () => n.evaluate(x => x === document.activeElement); await n.focus(); await p.keyboard.press('Enter');
+    assert.equal(await n.getAttribute('aria-pressed'), 'true', o); assert.equal(await dang(), true, o + ': mất vị trí bàn phím'); await p.locator('.toolbar [data-clear=q]').click(); assert.equal(await n.getAttribute('aria-pressed'), 'false', o);
+  }
+  const ls = await p.evaluate(() => [null, { html: '/reports/a.html', md: 'a.md' }].map(saved => window.C.historyRow({ id: 1, label: 'F1', chuaCoMoc: true, saved }).includes('Chưa có lần lưu nào'))); assert.deepEqual(ls, [true, false], 'đã lưu thì không ghi "chưa có lần lưu nào"');
   await dong.first().click(); const goiY = p.locator('.drawer .alert--info'); await goiY.waitFor(); assert.match(await goiY.innerText(), /Có thể do: BE nhận dữ liệu phải chặn\.[\s\S]*Cách kiểm tra:[\s\S]*Tool đoán theo quy tắc/); await p.keyboard.press('Escape');
   const ca = (key, status) => ({ key, code: key, name: key + ' x', folder: 'F1', status, err: '', steps: 1 }), gui = cases => 'data: ' + JSON.stringify({ t: 'job', job: { id: 1, kind: 'run', folders: ['F1'], total: 3, status: 'running', startedAt: Date.now(), totals: {}, cases } }) + '\n\n';
   const mo = async cases => { const q = await br.newPage(); let lan = 0; await q.route('**/api/events', async r => { if (lan++) return r.abort(); await q.locator('#tree .tree__item').first().waitFor({ state: 'attached' }); r.fulfill({ contentType: 'text/event-stream', body: gui(cases) }); }); await q.goto(base + '/#/runner'); await q.locator('#rows [data-k=Z1]').waitFor(); return q; };
-  let q = await mo([ca('Z1', 'fail')]); assert.equal(await q.locator('#causeWait').isVisible(), true); assert.equal(await q.locator('#causeChips .chip').count(), 0); await q.close();
+  let q = await mo([ca('Z1', 'fail')]); assert.equal(await q.locator('#causeWait').innerText(), 'Nhãn hiện khi folder chạy xong.'); assert.equal(await q.locator('#causeChips .chip').count(), 0); await q.close();
   q = await mo([ca('Z1', 'pass')]); assert.equal(await q.locator('#failCauses').isVisible(), false, 'không có FAIL thì ẩn cả hàng'); await q.close();
   assert.deepEqual(errs, []); await p.close();
 });

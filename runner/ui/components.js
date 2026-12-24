@@ -194,7 +194,7 @@
     const t = x.totals || {}, link = x.saved ? x.saved.html : x.html;
     return `<div class="table__row" role="row">
       <span class="u-xs u-muted">${esc(x.at)}</span>
-      <span class="u-wrap"><b>${esc(runLabel(x))}</b>${x.stopped ? ' ' + badge('skip', 'đã dừng') : ''}${x.compare && x.compare.newFail ? ' ' + badge('fail', x.compare.newFail + ' mới FAIL') : ''}${x.compare && x.compare.fixed ? ' ' + badge('pass', x.compare.fixed + ' hết lỗi') : ''}${x.chuaCoMoc ? '<div class="u-xs u-muted">Chưa có lần lưu nào của các case này trên environment này để so</div>' : ''}</span>
+      <span class="u-wrap"><b>${esc(runLabel(x))}</b>${x.stopped ? ' ' + badge('skip', 'đã dừng') : ''}${x.compare && x.compare.newFail ? ' ' + badge('fail', x.compare.newFail + ' mới FAIL') : ''}${x.compare && x.compare.fixed ? ' ' + badge('pass', x.compare.fixed + ' hết lỗi') : ''}${x.chuaCoMoc && !x.saved ? '<div class="u-xs u-muted">Chưa có lần lưu nào của các case này trên environment này để so</div>' : ''}</span>
       <span class="hist__bar">${miniBar(t)}<span class="u-xs">${totals(t)}</span></span>
       <span class="u-xs u-muted">${fmtMs(x.ms)}</span>
       <span class="row row--end">${link ? `<a class="btn btn--sm" href="${esc(link)}" target="_blank" rel="noopener" title="Mở báo cáo HTML trong tab mới">${icon('external', 'btn__icon')}<span>HTML</span></a>` : ''}

@@ -423,11 +423,19 @@
     const done = job.status !== 'running' && job.html; $('btnSinhUI').hidden = !(done && job.kind !== 'setup' && job.totals && job.totals.pass); $('btnSave').hidden = !(done && !job.saved); $('savedTag').hidden = !(done && job.saved);
   }
   function perFolder() { $('perFolder').innerHTML = job && job.perFolder && job.perFolder.length ? '<span class="u-muted">Báo cáo từng folder:</span> ' + job.perFolder.map(p => `<a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.name)}</a>`).join(' · ') : ''; }
+  // Vẽ lại một hàng nút lọc: không đổi thì bỏ qua, có đổi thì trả lại vị trí bàn phím cho nút đang chọn (lúc chạy hàng này được vẽ mỗi giây)
+  const daVe = {};
+  function veNut(id, html) {
+    if (daVe[id] === html) return;
+    const box = $(id), cu = document.activeElement, giu = box.contains(cu) ? Object.assign({}, cu.dataset) : null;
+    box.innerHTML = daVe[id] = html;
+    const moi = giu && [...box.children].find(x => x.dataset.filter === giu.filter && x.dataset.value === giu.value); if (moi) moi.focus({ preventScroll: true });
+  }
   function renderStats() {
     const all = [...cases.values()], n = s => all.filter(c => c.status === s).length, done = all.filter(c => c.status !== 'running').length;
     const total = Math.max(job ? job.total : 0, all.length), f = n('fail');
-    $('stats').innerHTML = [['all', 'Đã chạy', done + ' / ' + total], ['pass', 'PASS', n('pass')], ['fail', 'FAIL', f], ['skip', 'BỎ QUA', n('skip')], ['probe', 'THĂM DÒ', n('probe')], ['running', 'Đang chạy', n('running')]]
-      .map(([key, label, value]) => stat({ key, label, value, active: filter === key, hasValue: key === 'fail' && f > 0 })).join('');
+    veNut('stats', [['all', 'Đã chạy', done + ' / ' + total], ['pass', 'PASS', n('pass')], ['fail', 'FAIL', f], ['skip', 'BỎ QUA', n('skip')], ['probe', 'THĂM DÒ', n('probe')], ['running', 'Đang chạy', n('running')]]
+      .map(([key, label, value]) => stat({ key, label, value, active: filter === key, hasValue: key === 'fail' && f > 0 })).join(''));
     const w = s => total ? n(s) / total * 100 : 0;
     $('bar').innerHTML = `<i class="bg-pass" style="width:${w('pass')}%"></i><i class="bg-fail" style="width:${w('fail')}%"></i><i class="bg-skip" style="width:${w('skip') + w('no-test')}%"></i><i class="bg-probe" style="width:${w('probe')}%"></i><i class="bg-run is-pulse" style="width:${w('running')}%"></i>`;
     $('bar').setAttribute('aria-valuenow', total ? Math.round(done / total * 100) : 0);
@@ -436,7 +444,7 @@
     $('jobTime').textContent = job ? fmtMs((job.endedAt || Date.now()) - job.startedAt) : '';
     const byF = {}; all.filter(c => c.status === 'fail').forEach(c => { const k = c.folder.split(' / ')[0]; byF[k] = (byF[k] || 0) + 1; });
     const keys = Object.keys(byF); $('failFolders').hidden = !keys.length;
-    $('failChips').innerHTML = keys.map(k => chip({ label: k.split(' ')[0], count: byF[k], value: k, active: folderFilter === k, tip: k })).join('');
+    veNut('failChips', keys.map(k => chip({ label: k.split(' ')[0], count: byF[k], value: k, active: folderFilter === k, tip: k })).join(''));
     renderCauses(all.filter(c => c.status === 'fail'));
   }
   // hàng lọc theo nguyên nhân: nhãn có khi folder chạy xong, chưa có thì báo đang chờ
@@ -444,7 +452,7 @@
     const dem = new Map(); fails.filter(c => c.cause).forEach(c => { const x = dem.get(c.cause.ma) || { ten: c.cause.ten, n: 0 }; x.n++; dem.set(c.cause.ma, x); });
     const cho = running() && fails.some(c => !c.cause);
     $('failCauses').hidden = !dem.size && !cho; $('causeWait').hidden = !cho;
-    $('causeChips').innerHTML = [...dem].sort((a, b) => b[1].n - a[1].n).map(([ma, x]) => chip({ label: x.ten, count: x.n, value: ma, active: causeFilter === ma, tip: 'Lọc: ' + x.ten, tone: 'info' })).join('');
+    veNut('causeChips', [...dem].sort((a, b) => b[1].n - a[1].n).map(([ma, x]) => chip({ label: x.ten, count: x.n, value: ma, active: causeFilter === ma, tip: 'Lọc: ' + x.ten, tone: 'info' })).join(''));
   }
   $('stats').addEventListener('click', e => { const s = e.target.closest('[data-filter]'); if (!s) return; filter = s.dataset.filter; renderStats(); renderRows(); });
   $('failChips').addEventListener('click', e => { const b = e.target.closest('[data-value]'); if (!b) return; folderFilter = folderFilter === b.dataset.value ? '' : b.dataset.value; renderStats(); renderRows(); });

@@ -253,7 +253,8 @@ h1, h2, h3 { line-height: 1.25; }
 .badge--fail { background: var(--c-fail-bg); color: var(--c-fail); }
 .badge--probe { background: var(--c-probe-bg); color: var(--c-probe); }
 .badge--warn { background: var(--c-warn-bg); color: var(--c-warn); box-shadow: inset 0 0 0 1px var(--c-warn-border); }
-.badge--running, .badge--info { background: var(--c-run-bg); color: var(--c-run); }
+.badge--running { background: var(--c-run-bg); color: var(--c-run); }
+.badge--info { background: var(--c-primary-soft); color: var(--c-primary-text); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-primary-text) 30%, transparent); }
 .method { display: inline-block; min-width: 3.4rem; font-family: var(--font-mono); font-size: var(--fs-xs); font-weight: 800; letter-spacing: .02em; color: var(--c-text-muted); }
 .method--get { color: var(--m-get); } .method--post { color: var(--m-post); } .method--put { color: var(--m-put); } .method--patch { color: var(--m-patch); } .method--delete { color: var(--m-delete); }
 .http { font-family: var(--font-mono); font-size: var(--fs-xs); font-weight: 700; color: var(--http-none); }
@@ -346,8 +347,8 @@ select.input { cursor: pointer; }
 .chip { display: inline-flex; align-items: center; gap: .3rem; max-width: 100%; padding: .15rem .65rem; border: 1px solid color-mix(in srgb, var(--c-fail) 35%, transparent);
   border-radius: var(--r-full); background: var(--c-fail-bg); color: var(--c-fail); font-size: var(--fs-sm); font-weight: 600; cursor: pointer; transition: background var(--t-fast), color var(--t-fast); }
 .chip:hover, .chip.is-active { background: var(--c-danger); color: var(--c-on-danger); }
-.chip--info { border-color: color-mix(in srgb, var(--c-run) 35%, transparent); background: var(--c-run-bg); color: var(--c-run); }
-.chip--info:hover, .chip--info.is-active { background: var(--c-run); color: var(--c-run-bg); }
+.chip--info { border-color: color-mix(in srgb, var(--c-primary-text) 35%, transparent); background: var(--c-primary-soft); color: var(--c-primary-text); }
+.chip--info:hover, .chip--info.is-active { background: var(--c-primary-text); color: var(--c-primary-soft); }
 .fail-folders { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-top: var(--sp-3); }
 
 /* Tabs */

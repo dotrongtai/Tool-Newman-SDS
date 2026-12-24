@@ -44,6 +44,11 @@ for (const [ten, theme] of [['sáng', SANG], ['tối', TOI]]) {
   });
 }
 
+test('nhãn và nút lọc thông tin dùng màu Indigo, không trùng màu ĐANG CHẠY', () => {
+  const luat = [...CSS.matchAll(/([^{}]*\.(?:badge|chip)--info[^{}]*)\{([^}]*)\}/g)]; assert.equal(luat.length, 3);
+  luat.forEach(m => { assert.match(m[2], /--c-primary-text/); assert.ok(!/--c-run/.test(m[2]), m[1].trim()); });
+});
+
 test('mọi token được dùng đều đã khai báo', () => {
   const khai = new Set([...CSS.matchAll(/(--[\w-]+)\s*:/g)].map(m => m[1]));
   assert.deepEqual([...new Set([...CSS.matchAll(/var\((--[\w-]+)/g)].map(m => m[1]))].filter(t => !khai.has(t)), []);
