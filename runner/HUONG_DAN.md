@@ -42,6 +42,16 @@
 ## Test UI Web theo Key
 Menu trái → **Kho Key** (bắt nút / ô trên web), **Kịch bản UI** (ghép bước), **Biến UI**, **Chạy UI**. Hướng dẫn từng bước: mục "Test UI Web theo Key" trong [README](../README.md). Báo cáo UI có tên `<thời gian>_UI_<tên>.html/.md`, bản mới nhất `latest-ui.html`. Case UI lỗi tự lưu ở `ketqua\loi-ui`, mở `tong-hop-loi.html` để xem tất cả.
 
+### Đếm request, đếm thông báo, ngắt mạng (nhóm hành động "Mạng")
+Dùng khi cần kiểm web gọi API bao nhiêu lần (thay cho đếm tay trong F12 > Network).
+- **Bắt đầu đếm request** – Giá trị `tên = phần URL`, có thể ghi method: `tienTrinh = GET async-process/get-with-paging`. Chỉ đếm lời gọi API (xhr / fetch) trên mọi tab của kịch bản, tính từ bước này. Dùng lại cùng tên thì đếm lại từ 0.
+- **Kiểm tra: số request** – Giá trị `tên = số` (`=`, `<=`, `>=`, `<`, `>`): `tienTrinh = 1`, `thongBao <= 1`. Tool chờ tới khi 2 giây liền không có request mới rồi mới so; web gom sự kiện lâu hơn thì ghi thêm `; số giây`, vd `tienTrinh = 1 ; 12`. Số đếm được lưu vào biến `{{dem_tienTrinh}}`, ghi chú bước liệt kê 10 request cuối (đã che token).
+- **Kiểm tra: số lần hiện ra (trong N giây)** – chọn key của thông báo / toast, Giá trị `số ; giây`, vd `1 ; 5`. Đếm cả thông báo hiện lần lượt, không chỉ lúc đang hiện.
+- **Ngắt mạng trình duyệt** / **Bật mạng trình duyệt** – chỉ tắt mạng của trình duyệt đang chạy kịch bản. Hết kịch bản mà chưa bật lại thì tool tự bật. Kết nối WebSocket đang mở có thể không bị cắt ngay; rút dây mạng thật vẫn phải thử tay.
+
+Ví dụ (EPB-27829 TC1): Mở Theo dõi tiến trình → về Trang chủ (lặp 5 lần) → **Bắt đầu đếm request** `tienTrinh = async-process/get-with-paging` → Tải file lên + bấm Nhập → Chờ hiện ra thông báo xong → **Kiểm tra: số request** `tienTrinh = 1`.
+Lưu ý: bộ test có các bước này nhập vào tool bản cũ thì các bước đó bị bỏ trống.
+
 ## Báo cáo
 Mỗi case có bảng **Kết quả mong muốn** (lấy từ dòng "Kỳ vọng:" trong mô tả request, nếu không có thì lấy từ các kiểm tra) và **Kết quả hiện tại** (HTTP, mã lỗi, thông báo BE trả, id đơn, và lỗi ở bước kiểm GET/DB nếu có), kèm lý do FAIL. Bảng trực tiếp trên giao diện cũng có 2 cột này.
 

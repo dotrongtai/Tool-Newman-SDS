@@ -153,6 +153,60 @@ function cleanErr(e) {
   return first.slice(0, 600);
 }
 
+/* ---------------- bước nhóm Mạng ---------------- */
+const OP_RE = '(>=|<=|>|<|==|=)';
+// "tienTrinh = GET async-process/get-with-paging" -> { ten, method, url }
+function tachDem(val) {
+  const m = String(val).trim().match(/^([\w.\-]+)\s*=\s*(?:(GET|POST|PUT|PATCH|DELETE)\s+)?(\S.*)$/i);
+  if (!m) throw new Error('Viết theo dạng tên = phần URL, vd tienTrinh = async-process/get-with-paging (tên chỉ gồm chữ không dấu, số, gạch dưới).');
+  return { ten: m[1], method: (m[2] || '').toUpperCase(), url: m[3].trim() };
+}
+// "tienTrinh <= 1 ; 12" -> { ten, so: '<= 1', yen: 12000 }
+function tachKtDem(val) {
+  const m = String(val).trim().match(new RegExp('^([\\w.\\-]+)\\s*' + OP_RE + '\\s*(-?\\d+)\\s*(?:;\\s*(\\d+(?:[.,]\\d+)?))?$'));
+  if (!m) throw new Error('Viết theo dạng tên = số, vd tienTrinh = 1, thongBao <= 1, hoặc tienTrinh = 1 ; 12 (chờ yên 12 giây).');
+  const yen = m[4] === undefined ? 2 : Number(m[4].replace(',', '.'));
+  return { ten: m[1], so: m[2] + ' ' + m[3], yen: Math.min(600, yen) * 1000 };
+}
+// mọi tab của kịch bản gọi vào đây: ghi request xhr / fetch khớp các bộ đếm đang bật
+function ghiDem(st, q) {
+  if (!st.dem || !/^(xhr|fetch)$/.test(q.resourceType())) return;
+  Object.values(st.dem).forEach(d => {
+    if ((d.method && q.method() !== d.method) || !q.url().includes(d.url)) return;
+    d.n++; d.last = Date.now();
+    if (d.list.length < 200) d.list.push({ t: d.last, method: q.method(), url: q.url() });
+  });
+}
+const gio = t => { const d = new Date(t); return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()); };
+function duongDan(u) { try { const x = new URL(u); return x.pathname + x.search; } catch (e) { return String(u); } }
+async function ktSoRequest(st, val, ctx, res) {
+  const k = tachKtDem(val), d = (st.dem || {})[k.ten];
+  if (!d) throw new Error(`Chưa có bước "Bắt đầu đếm request" tên ${k.ten} trước bước này.`);
+  const t0 = Date.now(), han = t0 + Math.max(ctx.timeout, k.yen + 1000);
+  while (Date.now() - Math.max(t0, d.last) < k.yen && Date.now() < han && !ctx.stopped()) await sleep(150);
+  const cmp = cmpNum(d.n, k.so), conChay = Date.now() - Math.max(t0, d.last) < k.yen;
+  ctx.vars['dem_' + k.ten] = String(d.n);
+  res.actual = String(d.n); res.expected = k.ten + ' ' + cmp.text;
+  const ds = d.list.slice(-10).map(x => gio(x.t) + ' ' + x.method + ' ' + maskForm(ctx.mask(duongDan(x.url))));
+  res.note = `{{dem_${k.ten}}} = ${d.n}` + (ds.length ? '. Request đã đếm: ' + ds.join(' | ') : '') + (conChay ? '. Hết giờ chờ mà vẫn còn request mới.' : '');
+  if (!cmp.ok) throw new Error(`Mong muốn số request ${k.ten} ${cmp.text}, thực tế: ${d.n}.` + (ds.length ? ' Các request: ' + ds.join(' | ') : ''));
+}
+async function ktSoLanHien(page, step, val, ctx, res) {
+  const m = String(val).trim().match(new RegExp('^' + OP_RE + '?\\s*(-?\\d+)\\s*(?:;\\s*(\\d+(?:[.,]\\d+)?))?$'));
+  if (!m) throw new Error('Viết theo dạng số ; số giây theo dõi, vd 1 ; 5.');
+  const giay = m[3] === undefined ? 5 : Math.min(600, Number(m[3].replace(',', '.'))), het = Date.now() + giay * 1000;
+  let truoc = 0, lan = 0, nhieuNhat = 0, how = '';
+  while (Date.now() < het && !ctx.stopped()) {
+    const c = await countVisible(page, step.key, ctx); how = c.how;
+    if (c.n > truoc) lan += c.n - truoc;
+    truoc = c.n; nhieuNhat = Math.max(nhieuNhat, c.n); await sleep(120);
+  }
+  const cmp = cmpNum(lan, (m[1] || '=') + ' ' + m[2]);
+  res.how = how; res.actual = String(lan); res.expected = cmp.text + ' lần trong ' + giay + ' giây';
+  res.note = `Hiện ra ${lan} lần, cùng lúc nhiều nhất ${nhieuNhat}`;
+  if (!cmp.ok) throw new Error(`Mong muốn hiện ra ${cmp.text} lần trong ${giay} giây, thực tế: ${lan} lần (cùng lúc nhiều nhất ${nhieuNhat}).`);
+}
+
 /* ---------------- chạy 1 bước ---------------- */
 async function doStep(st, step, ctx) {
   const page = st.page;
@@ -320,6 +374,12 @@ async function doStep(st, step, ctx) {
       const name = val.slice(0, i).trim(); if (!/^[\w.\-]+$/.test(name)) throw new Error('Tên biến chỉ gồm chữ không dấu, số, gạch dưới.');
       ctx.vars[name] = val.slice(i + 1).trim(); res.note = `{{${name}}} = ${q(ctx.mask(ctx.vars[name]))}`; break;
     }
+    case 'dem_request': { const d = tachDem(val); st.dem = st.dem || {}; st.dem[d.ten] = Object.assign(d, { n: 0, last: 0, list: [] });
+      res.note = `Bắt đầu đếm ${d.method ? d.method + ' ' : ''}request có URL chứa ${q(d.url)}`; break; }
+    case 'kt_so_request': await ktSoRequest(st, val, ctx, res); break;
+    case 'kt_so_lan_hien': await ktSoLanHien(page, step, val, ctx, res); break;
+    case 'ngat_mang': await page.context().setOffline(true); st.offline = true; res.note = 'Trình duyệt đang mất mạng'; break;
+    case 'bat_mang': await page.context().setOffline(false); st.offline = false; res.note = 'Trình duyệt có mạng lại'; break;
     case 'chup_anh': {
       const buf = step.key ? await (await el()).screenshot({ timeout: tmo, type: 'png' }) : await page.screenshot({ type: 'png', fullPage: false });
       res.anh = 'data:image/png;base64,' + buf.toString('base64'); res.note = val || 'Ảnh chụp màn hình'; break;
@@ -381,6 +441,7 @@ function newPageSetup(st, p) {
     if (http >= 400 && net.length < 30) net.push(x);
     const t = await r.text().catch(() => ''); if (http >= 400) x.body = t.slice(0, 1000); else if (/^\s*\{/.test(t) && /"status"\s*:\s*false/.test(t) && net.length < 30) net.push(Object.assign(x, { body: t.slice(0, 1000) }));
   });
+  p.on('request', q => ghiDem(st, q));   // bước "Bắt đầu đếm request"
   p.on('requestfailed', q => { const e = (q.failure() || {}).errorText || ''; if (/^(xhr|fetch)$/.test(q.resourceType()) && !/ERR_ABORTED/.test(e) && st.net.length < 30) st.net.push({ buoc: st.no, method: q.method(), url: q.url(), http: 0, body: e }); });
   p.on('pageerror', e => { if (st.console.length < 30) st.console.push('Lỗi JavaScript: ' + String(e.message).slice(0, 400)); });
 }
@@ -430,11 +491,15 @@ async function run({ ids, data, opts = {}, on = () => {}, control = {} }) {
             bctx.on('page', p => newPageSetup(est, p));   // mọi tab (kể cả tab mới do web mở) đều tự xử lý hộp thoại + gom lỗi console
             env = { bctx, st: est }; if (o.keepSession) shared = env;
           }
-          const st = env.st; st.console = rc.console; st.net = rc.net; st.dialog = 'dong_y';
+          const st = env.st; st.console = rc.console; st.net = rc.net; st.dialog = 'dong_y'; st.dem = {};
           if (!st.page || st.page.isClosed()) st.page = env.bctx.pages().slice(-1)[0] || await env.bctx.newPage();
           r = await runCase(c, st, ctx, emitStep);
         }
         catch (e) { r = { steps: [{ no: '!', label: 'Lỗi', status: 'fail', err: cleanErr(e) }], failed: true }; }
+        if (env && env.st.offline) {   // kịch bản quên bật mạng: bật lại để kịch bản sau không lỗi theo
+          env.st.offline = false;
+          await env.bctx.setOffline(false).catch(e => on({ t: 'ui-log', msg: 'Không bật lại được mạng trình duyệt: ' + cleanErr(e) }));
+        }
         rc.steps = r.steps.map(maskStep); rc.console = rc.console.map(mask);
         if (!o.keepSession && env) await env.bctx.close().catch(() => {});
         rc.net = rc.net.map(n => Object.assign(n, { url: maskForm(mask(n.url)), body: maskForm(mask(n.body)) }));
